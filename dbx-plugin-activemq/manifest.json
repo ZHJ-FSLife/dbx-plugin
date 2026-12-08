@@ -1,0 +1,133 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/main/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "com.zhjfs.activemq",
+  "name": "ActiveMQ Console",
+  "version": "0.1.0",
+  "publisher": "zhjfs",
+  "description": "Browse, send and manage ActiveMQ Classic queues and topics from DBX.",
+  "icon": "assets/plugin.svg",
+  "source": "https://github.com/ZHJ-FSLife/dbx-plugin",
+  "permissions": [],
+  "engines": {
+    "dbx": ">=0.5.68",
+    "host_api": "1"
+  },
+  "entrypoints": {
+    "backend": {
+      "protocol_versions": [1],
+      "transport": "stdio-jsonl",
+      "executable": "bin/activemq"
+    },
+    "ui": {
+      "root": "ui",
+      "entry": "ui/index.html"
+    }
+  },
+  "contributions": [
+    {
+      "type": "connection-provider",
+      "id": "com.zhjfs.activemq.connection",
+      "label": "ActiveMQ Console connection",
+      "icon": "assets/plugin.svg",
+      "database_type": "activemq",
+      "description": "Connect to an ActiveMQ Classic web console (Jolokia over HTTP).",
+      "fields": [
+        {
+          "key": "display_name",
+          "label": "Connection name",
+          "type": "text",
+          "default": "ActiveMQ Console connection",
+          "binding": "name",
+          "required": true
+        },
+        {
+          "key": "host",
+          "label": "Host",
+          "type": "text",
+          "default": "localhost",
+          "binding": "host",
+          "required": true
+        },
+        {
+          "key": "port",
+          "label": "Web console port",
+          "type": "number",
+          "default": 8161,
+          "binding": "port",
+          "required": true
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "type": "text",
+          "default": "admin",
+          "binding": "username"
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "type": "password",
+          "binding": "secret"
+        },
+        {
+          "key": "ssl",
+          "label": "Use HTTPS",
+          "type": "boolean",
+          "default": false,
+          "binding": "config"
+        },
+        {
+          "key": "jolokia_path",
+          "label": "Jolokia path",
+          "type": "text",
+          "default": "/api/jolokia/",
+          "binding": "config",
+          "visible_when": { "field": "advanced", "one_of": [true] }
+        },
+        {
+          "key": "advanced",
+          "label": "Show advanced settings",
+          "type": "boolean",
+          "default": false,
+          "binding": "config"
+        }
+      ],
+      "workbench": "com.zhjfs.activemq.workbench",
+      "capabilities": ["test", "connect", "disconnect"]
+    },
+    {
+      "type": "workbench",
+      "id": "com.zhjfs.activemq.workbench",
+      "label": "ActiveMQ Console",
+      "description": "Browse, send, move and purge ActiveMQ Classic messages.",
+      "icon": "assets/plugin.svg"
+    }
+  ],
+  "localizations": {
+    "zh-CN": {
+      "name": "ActiveMQ 控制台",
+      "description": "在 DBX 中浏览、发送、移动和清空 ActiveMQ Classic 消息。",
+      "contributions": {
+        "com.zhjfs.activemq.connection": {
+          "label": "ActiveMQ 控制台连接",
+          "description": "通过 Jolokia (HTTP) 连接 ActiveMQ Classic Web 控制台。",
+          "fields": {
+            "display_name": { "label": "连接名称" },
+            "host": { "label": "主机" },
+            "port": { "label": "Web 控制台端口" },
+            "username": { "label": "用户名" },
+            "password": { "label": "密码" },
+            "ssl": { "label": "使用 HTTPS" },
+            "jolokia_path": { "label": "Jolokia 路径" },
+            "advanced": { "label": "显示高级设置" }
+          }
+        },
+        "com.zhjfs.activemq.workbench": {
+          "label": "ActiveMQ 控制台",
+          "description": "浏览、发送、移动和清空 ActiveMQ Classic 消息。"
+        }
+      }
+    }
+  }
+}

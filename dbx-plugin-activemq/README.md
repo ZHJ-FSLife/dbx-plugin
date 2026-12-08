@@ -1,0 +1,68 @@
+# ActiveMQ Console
+
+Browse, send, move and purge ActiveMQ Classic (5.x/6.x) queues and topics from DBX.
+
+The plugin talks to the broker's embedded **web console over HTTP** (Jolokia,
+`/api/jolokia/` by default) through a Go sidecar — no STOMP/JMX-RMI required.
+
+## Features (P0 baseline)
+
+| Area | Features |
+|------|----------|
+| Overview | uptime, memory/store usage bars, queue/topic/connection/consumer counts, health |
+| Destinations | queue & topic lists with pending / consumers / enqueued / dequeued / memory %, search, DLQ badge |
+| Messages | browse (read-only) with JMS selector filter, detail drawer (body / JMS headers / properties), copy body |
+| Operations | send (with custom properties), move (DLQ recovery), purge, single-message delete, create/delete destination |
+| Safety | every destructive action shows a confirmation dialog with the impact (message count / destination) |
+
+Evidence for each capability, the protocol decisions, and known degradations are
+tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol appendix).
+
+## Verified behaviour (2026-12, ActiveMQ 5.19.9 default config + 6.2.0)
+
+- Jolokia endpoint: `POST http://<host>:8161/api/jolokia/` with **Basic auth**.
+- An **`Origin` header is required** (`<cors><strict-checking/>` in the stock
+  `jolokia-access.xml`); GET is rejected by default — the sidecar always POSTs
+  with an `Origin`/`Referer` header.
+- Stock `jolokia-access.xml` denies `terminateJVM`, `gc`, `stop`, etc.; the
+  plugin only uses `read`/`search`/`browse`/`sendTextMessage`/`purge`/
+  `removeMessage`/`moveMessageTo`/`addQueue`/`removeQueue`/`addTopic`/`removeTopic`.
+- The REST `MessageServlet` (`/api/message/*`) is **commented out by default** in
+  5.19.9 — the plugin does not depend on it.
+- Overloaded MBean operations (`browse`, `sendTextMessage`) must be called with a
+  qualified signature (`browse()`, `sendTextMessage(java.lang.String)`).
+- Jolokia `search` only pattern-matches when the pattern contains a wildcard
+  (`…,destinationType=Queue,*`); plain patterns return an empty list.
+- Sending to a non-existent destination creates it (mirrors JMS producer
+  semantics); browsing one returns an empty list instead of an error.
+
+## Develop
+
+```bash
+npm install --global @dbx-app/plugin-cli
+dbx-plugin dev --path . --port 5190     # dev host, no DBX desktop needed
+GOARCH=amd64 dbx-plugin package .       # build an unsigned .dbxp candidate
+```
+
+> On a 32-bit Go toolchain, set `GOARCH=amd64`: the bundled Go SDK does not
+> build for `386` (`constant 4294967295 overflows int`).
+
+Credentials are stored by DBX (password field uses `binding: "secret"` →
+Secret Store) and never written to config, context, events or logs; sidecar
+stdout carries only JSON-RPC frames (logs go to stderr).
+
+## Layout
+
+```
+manifest.json        # identity, permissions (none), connection-provider + workbench
+dbx-plugin.toml      # packaging whitelist + backend binary name
+backend/             # Go sidecar: Jolokia client + activemq/* RPC methods
+ui/index.html        # workbench UI (vanilla, DBX theme tokens, zh-CN/en)
+.pi/skills/activemq-web-console/   # requirement baseline: function matrix + protocol evidence
+```
+
+## Release
+
+1. Tag + GitHub Release; the generated workflow builds unsigned candidates.
+2. Open a candidate PR against `t8y2/dbx-store:main` (see the plugin dev guide).
+3. Source stays in this repository; `.dbxp` artifacts are not committed.

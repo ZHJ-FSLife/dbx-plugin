@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ActiveMQ Console</title>
+    <style>
+      :root { color-scheme: light dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: var(--font-sans, Inter, ui-sans-serif, system-ui, sans-serif);
+        font-size: 13px;
+        background: var(--color-background, #fff);
+        color: var(--color-foreground, #18181b);
+        display: flex;
+      }
+      button { font: inherit; cursor: pointer; }
+      input, textarea, select {
+        font: inherit;
+        color: inherit;
+        background: var(--color-input-background, var(--color-background, #fff));
+        border: 1px solid var(--color-border, #d4d4d8);
+        border-radius: var(--radius-sm, 6px);
+        padding: 6px 8px;
+      }
+      input:focus, textarea:focus, select:focus { outline: 2px solid var(--color-primary, #2563eb); outline-offset: -1px; }
+
+      /* ---------- sidebar ---------- */
+      nav {
+        width: 190px;
+        flex: none;
+        border-right: 1px solid var(--color-border, #e4e4e7);
+        padding: 12px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        background: var(--color-sidebar-background, var(--color-background, #fafafa));
+      }
+      nav .brand { font-weight: 700; font-size: 14px; padding: 6px 10px 12px; }
+      nav button {
+        text-align: left;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        padding: 7px 10px;
+        border-radius: var(--radius-sm, 6px);
+      }
+      nav button:hover { background: color-mix(in srgb, var(--color-foreground, #18181b) 8%, transparent); }
+      nav button.active { background: var(--color-primary, #2563eb); color: var(--color-primary-foreground, #fff); font-weight: 600; }
+      nav .spacer { flex: 1; }
+      nav .conn { font-size: 11px; opacity: .65; padding: 6px 10px; word-break: break-all; }
+
+      /* ---------- main ---------- */
+      main { flex: 1; min-width: 0; padding: 16px 20px; overflow: auto; }
+      .header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+      .header h1 { font-size: 16px; margin: 0; }
+      .header .grow { flex: 1; }
+      .muted { opacity: .65; }
+      .error-banner {
+        background: color-mix(in srgb, #ef4444 14%, transparent);
+        border: 1px solid #ef4444;
+        color: inherit;
+        padding: 8px 12px;
+        border-radius: var(--radius-sm, 6px);
+        margin-bottom: 12px;
+        white-space: pre-wrap;
+      }
+
+      /* ---------- overview ---------- */
+      .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+      .card {
+        border: 1px solid var(--color-border, #e4e4e7);
+        border-radius: var(--radius-md, 10px);
+        padding: 12px 14px;
+        background: var(--color-card, #fff);
+      }
+      .card .label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; opacity: .6; }
+      .card .value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+      .bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--color-foreground, #18181b) 12%, transparent); margin-top: 8px; overflow: hidden; }
+      .bar > i { display: block; height: 100%; background: var(--color-primary, #2563eb); }
+      .bar > i.warn { background: #f59e0b; }
+      .bar > i.danger { background: #ef4444; }
+      .health-good { color: #16a34a; font-weight: 600; }
+      .health-bad { color: #ef4444; font-weight: 600; }
+
+      /* ---------- tables ---------- */
+      table { width: 100%; border-collapse: collapse; }
+      th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--color-border, #e4e4e7); }
+      th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .6; position: sticky; top: 0; background: var(--color-background, #fff); }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      tbody tr:hover { background: color-mix(in srgb, var(--color-foreground, #18181b) 5%, transparent); }
+      tbody tr.selectable { cursor: pointer; }
+      tbody tr.selected { background: color-mix(in srgb, var(--color-primary, #2563eb) 14%, transparent); }
+      .badge {
+        display: inline-block;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: color-mix(in srgb, #ef4444 18%, transparent);
+        color: #ef4444;
+        margin-left: 6px;
+        vertical-align: middle;
+      }
+      .badge.gray { background: color-mix(in srgb, var(--color-foreground, #18181b) 12%, transparent); color: inherit; opacity: .8; }
+
+      /* ---------- toolbar / forms ---------- */
+      .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+      .toolbar .grow { flex: 1; }
+      .btn {
+        border: 1px solid var(--color-border, #d4d4d8);
+        background: var(--color-input-background, var(--color-background, #fff));
+        color: inherit;
+        border-radius: var(--radius-sm, 6px);
+        padding: 6px 12px;
+        font-weight: 500;
+      }
+      .btn:hover { background: color-mix(in srgb, var(--color-foreground, #18181b) 7%, transparent); }
+      .btn.primary { background: var(--color-primary, #2563eb); border-color: var(--color-primary, #2563eb); color: var(--color-primary-foreground, #fff); }
+      .btn.primary:hover { filter: brightness(1.08); }
+      .btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+      .btn.danger:hover { filter: brightness(1.08); }
+      .btn:disabled { opacity: .5; cursor: not-allowed; }
+      .btn.small { padding: 3px 8px; font-size: 12px; }
+
+      /* ---------- message drawer ---------- */
+      .drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; justify-content: flex-end; z-index: 40; }
+      .drawer {
+        width: min(560px, 92vw);
+        height: 100%;
+        background: var(--color-background, #fff);
+        border-left: 1px solid var(--color-border, #e4e4e7);
+        padding: 16px 18px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .drawer h2 { font-size: 14px; margin: 0; }
+      .drawer pre {
+        margin: 0;
+        padding: 10px;
+        border-radius: var(--radius-sm, 6px);
+        background: color-mix(in srgb, var(--color-foreground, #18181b) 7%, transparent);
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 40vh;
+        font-size: 12px;
+      }
+      .kv { display: grid; grid-template-columns: 140px 1fr; gap: 3px 10px; font-size: 12px; }
+      .kv dt { opacity: .6; }
+      .kv dd { margin: 0; word-break: break-all; }
+      details > summary { cursor: pointer; font-weight: 600; font-size: 12px; }
+
+      /* ---------- modal ---------- */
+      .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: grid; place-items: center; z-index: 50; padding: 20px; }
+      .modal {
+        width: min(520px, 100%);
+        max-height: 88vh;
+        overflow: auto;
+        background: var(--color-background, #fff);
+        border: 1px solid var(--color-border, #e4e4e7);
+        border-radius: var(--radius-md, 12px);
+        padding: 18px 20px;
+        box-shadow: 0 20px 60px rgba(0,0,0,.25);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .modal h2 { margin: 0; font-size: 15px; }
+      .modal .impact {
+        background: color-mix(in srgb, #f59e0b 16%, transparent);
+        border: 1px solid #f59e0b;
+        border-radius: var(--radius-sm, 6px);
+        padding: 8px 10px;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
+      .modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
+      .field { display: flex; flex-direction: column; gap: 4px; }
+      .field label { font-size: 12px; font-weight: 600; }
+      textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+      .prop-row { display: flex; gap: 6px; }
+      .prop-row input { flex: 1; min-width: 0; }
+      .empty { text-align: center; padding: 40px 0; opacity: .6; }
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--color-foreground, #18181b);
+        color: var(--color-background, #fff);
+        padding: 9px 16px;
+        border-radius: 999px;
+        font-size: 12px;
+        z-index: 60;
+        box-shadow: 0 8px 24px rgba(0,0,0,.3);
+        max-width: 80vw;
+      }
+      .toast.error { background: #dc2626; }
+      .loading { opacity: .6; padding: 24px 0; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="brand">ActiveMQ</div>
+      <button data-view="overview" class="active"></button>
+      <button data-view="queues"></button>
+      <button data-view="topics"></button>
+      <div class="spacer"></div>
+      <div class="conn" id="conn-info"></div>
+    </nav>
+    <main id="main"><div class="loading"></div></main>
+    <div id="overlay"></div>
+    <div id="toast-root"></div>
+
+    <script>
+      "use strict";
+
+      // ---------- i18n ----------
+      const STRINGS = {
+        en: {
+          overview: "Overview", queues: "Queues", topics: "Topics", loading: "Loading…",
+          uptime: "Broker uptime", memory: "Memory usage", store: "Store usage",
+          queueCount: "Queues", topicCount: "Topics", connections: "Connections",
+          consumers: "Consumers", health: "Health", enqueue: "Enqueued", dequeue: "Dequeued",
+          refresh: "Refresh", search: "Search destinations…", newDest: "New destination",
+          name: "Name", pending: "Pending", enqueued: "Enqueued", dequeued: "Dequeued",
+          mem: "Memory %", actions: "Actions", open: "Open", browse: "Browse messages",
+          send: "Send message", purge: "Purge", del: "Delete", create: "Create", cancel: "Cancel",
+          confirm: "Confirm", move: "Move", copyBody: "Copy body",
+          sendTitle: "Send message to", body: "Body (text)", properties: "Properties",
+          addProp: "Add property", destKind: "Destination type", queue: "Queue", topic: "Topic",
+          destName: "Destination name",
+          purgeTitle: "Purge queue", delTitle: "Delete destination",
+          delMsg: "Delete message", moveTitle: "Move message",
+          moveTarget: "Target destination", empty: "No messages",
+          noDest: "No destinations", headers: "JMS headers", props: "Properties",
+          dlqBadge: "DLQ", allQueues: "queues", total: "total",
+          truncated: "Showing first {n} messages",
+          confirmPurge: "Permanently delete ALL {n} messages in \"{name}\"? This cannot be undone.",
+          confirmPurgeUnknown: "Permanently delete ALL messages in \"{name}\"? This cannot be undone.",
+          confirmDelDest: "Delete destination \"{name}\" including any remaining messages? This cannot be undone.",
+          confirmDelMsg: "Delete message {id} from \"{name}\"? This cannot be undone.",
+          confirmMoveMsg: "Move message {id} from \"{name}\" to:",
+          confirmMoveOne: "Move 1 message to \"{target}\"",
+          moved: "Message moved", deleted: "Deleted", purged: "Queue purged",
+          created: "Created", sent: "Message sent", copied: "Copied",
+          errTitle: "Error", notFound: "Destination does not exist yet",
+          selector: "Selector (e.g. priority='high')", apply: "Apply",
+          connectedTo: "Connected to", autoCreate: "Sending creates the destination if absent.",
+        },
+        "zh-CN": {
+          overview: "概览", queues: "队列", topics: "主题", loading: "加载中…",
+          uptime: "运行时长", memory: "内存使用", store: "存储使用",
+          queueCount: "队列数", topicCount: "主题数", connections: "连接数",
+          consumers: "消费者", health: "健康状态", enqueue: "累计入队", dequeue: "累计出队",
+          refresh: "刷新", search: "搜索目的地…", newDest: "新建目的地",
+          name: "名称", pending: "待消费", enqueued: "入队", dequeued: "出队",
+          mem: "内存 %", actions: "操作", open: "打开", browse: "浏览消息",
+          send: "发送消息", purge: "清空", del: "删除", create: "创建", cancel: "取消",
+          confirm: "确认", move: "移动", copyBody: "复制内容",
+          sendTitle: "发送消息到", body: "消息内容（文本）", properties: "消息属性",
+          addProp: "添加属性", destKind: "目的地类型", queue: "队列", topic: "主题",
+          destName: "目的地名称",
+          purgeTitle: "清空队列", delTitle: "删除目的地",
+          delMsg: "删除消息", moveTitle: "移动消息",
+          moveTarget: "目标目的地", empty: "暂无消息",
+          noDest: "暂无目的地", headers: "JMS 头", props: "自定义属性",
+          dlqBadge: "死信", allQueues: "个队列", total: "条",
+          truncated: "仅显示前 {n} 条消息",
+          confirmPurge: "确定永久清空队列 “{name}” 中的全部 {n} 条消息？此操作不可撤销。",
+          confirmPurgeUnknown: "确定永久清空队列 “{name}” 中的全部消息？此操作不可撤销。",
+          confirmDelDest: "确定删除目的地 “{name}”（含残留消息）？此操作不可撤销。",
+          confirmDelMsg: "确定从 “{name}” 删除消息 {id}？此操作不可撤销。",
+          confirmMoveMsg: "将消息 {id} 从 “{name}” 移动到：",
+          confirmMoveOne: "移动 1 条消息到 “{target}”",
+          moved: "消息已移动", deleted: "已删除", purged: "队列已清空",
+          created: "已创建", sent: "消息已发送", copied: "已复制",
+          errTitle: "错误", notFound: "目的地尚不存在",
+          selector: "过滤器（如 priority='high'）", apply: "应用",
+          connectedTo: "已连接", autoCreate: "发送时若目的地不存在会自动创建。",
+        },
+      };
+
+      const state = {
+        view: "overview",
+        connectionId: null,
+        kind: "Queue",
+        selected: null,
+        selector: "",
+        search: "",
+        overview: null,
+        destinations: [],
+        messages: null,
+        loading: false,
+      };
+
+      let t = STRINGS.en;
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const main = $("#main");
+      const overlay = $("#overlay");
+      const toastRoot = $("#toast-root");
+
+      function esc(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+      function fmt(value) {
+        if (value === null || value === undefined) return "–";
+        if (typeof value === "number") return value.toLocaleString();
+        return esc(value);
+      }
+      function fmtTime(value) {
+        if (!value) return "–";
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? esc(value) : date.toLocaleString();
+      }
+      function toast(message, isError = false) {
+        const node = document.createElement("div");
+        node.className = "toast" + (isError ? " error" : "");
+        node.textContent = message;
+        toastRoot.appendChild(node);
+        setTimeout(() => node.remove(), 3200);
+      }
+      async function rpc(method, params = {}) {
+        const result = await window.dbxPlugin.invoke(method, { ...params, connectionId: state.connectionId }, { timeoutMs: 30000 });
+        return result;
+      }
+      function showError(error) {
+        console.error(error);
+        toast(error?.message || String(error), true);
+      }
+
+      // ---------- modal with explicit confirmation (no window.confirm in sandbox) ----------
+      function confirmDialog({ title, impact, confirmLabel, danger, body }) {
+        return new Promise((resolve) => {
+          const mask = document.createElement("div");
+          mask.className = "modal-mask";
+          mask.innerHTML = `
+            <div class="modal" role="dialog" aria-modal="true">
+              <h2>${esc(title)}</h2>
+              ${impact ? `<div class="impact">${esc(impact)}</div>` : ""}
+              ${body || ""}
+              <div class="actions">
+                <button class="btn" data-act="cancel"></button>
+                <button class="btn ${danger ? "danger" : "primary"}" data-act="ok"></button>
+              </div>
+            </div>`;
+          overlay.appendChild(mask);
+          const close = (value) => { mask.remove(); resolve(value); };
+          $('[data-act="cancel"]', mask).textContent = t.cancel;
+          $('[data-act="ok"]', mask).textContent = confirmLabel || t.confirm;
+          $('[data-act="cancel"]', mask).onclick = () => close(null);
+          $('[data-act="ok"]', mask).onclick = () => close(readForm ? readForm(mask) : true);
+          mask.addEventListener("click", (e) => { if (e.target === mask) close(null); });
+          let readForm = null;
+          if (body) {
+            readForm = (root) => {
+              const values = {};
+              root.querySelectorAll("[data-field]").forEach((el) => { values[el.dataset.field] = el.value.trim(); });
+              return values;
+            };
+          }
+        });
+      }
+
+      // ---------- views ----------
+      function renderNav() {
+        const buttons = document.querySelectorAll("nav button");
+        buttons[0].textContent = t.overview;
+        buttons[1].textContent = t.queues;
+        buttons[2].textContent = t.topics;
+        buttons.forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
+        $("#conn-info").textContent = state.connectionId ? `${t.connectedTo} ${state.connectionId}` : "";
+      }
+
+      async function loadOverview() {
+        state.overview = await rpc("activemq/overview");
+      }
+      async function loadDestinations() {
+        const result = await rpc("activemq/destinations", { kind: state.kind });
+        state.destinations = result.items || [];
+      }
+      async function loadMessages() {
+        if (!state.selected) { state.messages = null; return; }
+        state.messages = await rpc("activemq/browse", {
+          destination: state.selected.name,
+          kind: state.kind,
+          selector: state.selector,
+        });
+      }
+
+      function barClass(percent) {
+        if (percent >= 85) return "danger";
+        if (percent >= 65) return "warn";
+        return "";
+      }
+
+      function renderOverview() {
+        const b = state.overview?.broker || {};
+        const health = state.overview?.health;
+        const queues = b.TotalQueuesCount ?? b.TotalManagedQueuesCount ?? "–";
+        const topics = b.TotalTopicsCount ?? b.TotalManagedTopicsCount ?? "–";
+        const card = (label, value, extra = "") =>
+          `<div class="card"><div class="label">${esc(label)}</div><div class="value">${value}</div>${extra}</div>`;
+        const pctCard = (label, percent) => {
+          const p = Number(percent ?? 0);
+          return card(label, `${p}%`, `<div class="bar"><i class="${barClass(p)}" style="width:${Math.min(100, p)}%"></i></div>`);
+        };
+        main.innerHTML = `
+          <div class="header"><h1>${esc(t.overview)}</h1><div class="grow"></div>
+            <button class="btn" id="refresh">${esc(t.refresh)}</button></div>
+          <div class="cards">
+            ${card(t.uptime, esc(b.Uptime ?? "–"))}
+            ${pctCard(t.memory, b.MemoryPercentUsage)}
+            ${pctCard(t.store, b.StorePercentUsage)}
+            ${card(t.queueCount, fmt(queues))}
+            ${card(t.topicCount, fmt(topics))}
+            ${card(t.connections, fmt(b.CurrentConnectionsCount))}
+            ${card(t.consumers, fmt(b.TotalConsumerCount))}
+            ${card(t.health, health ? `<span class="${health === "Good" ? "health-good" : "health-bad"}">${esc(health)}</span>` : "–")}
+            ${card(t.enqueue, fmt(b.TotalEnqueueCount))}
+            ${card(t.dequeue, fmt(b.TotalDequeueCount))}
+          </div>`;
+        $("#refresh").onclick = withLoading(loadOverview, renderOverview);
+      }
+
+      function destinationRows() {
+        const keyword = state.search.toLowerCase();
+        const list = keyword
+          ? state.destinations.filter((d) => d.name.toLowerCase().includes(keyword))
+          : state.destinations;
+        if (!list.length) return `<tr><td colspan="7" class="empty">${esc(t.noDest)}</td></tr>`;
+        return list.map((d) => {
+          const selected = state.selected?.name === d.name;
+          return `<tr class="selectable ${selected ? "selected" : ""}" data-name="${esc(d.name)}">
+            <td>${esc(d.name)}${d.dlq ? `<span class="badge">${esc(t.dlqBadge)}</span>` : ""}</td>
+            <td class="num">${fmt(d.pending)}</td>
+            <td class="num">${fmt(d.consumers)}</td>
+            <td class="num">${fmt(d.enqueued)}</td>
+            <td class="num">${fmt(d.dequeued)}</td>
+            <td class="num">${fmt(d.memoryPercent)}</td>
+            <td>
+              <button class="btn small" data-act="open">${esc(t.open)}</button>
+              <button class="btn small" data-act="send">${esc(t.send)}</button>
+              <button class="btn small" data-act="purge">${esc(t.purge)}</button>
+              <button class="btn small" data-act="delete">${esc(t.del)}</button>
+            </td>
+          </tr>`;
+        }).join("");
+      }
+
+      function renderDestinations() {
+        const kindLabel = state.kind === "Queue" ? t.queues : t.topics;
+        main.innerHTML = `
+          <div class="header"><h1>${esc(kindLabel)}</h1><span class="muted">${state.destinations.length} ${esc(t.allQueues)}</span>
+            <div class="grow"></div>
+            <button class="btn" id="refresh">${esc(t.refresh)}</button></div>
+          <div class="toolbar">
+            <input id="search" placeholder="${esc(t.search)}" value="${esc(state.search)}" style="min-width:220px" />
+            <div class="grow"></div>
+            <button class="btn primary" id="new-dest">${esc(t.newDest)}</button>
+          </div>
+          <table>
+            <thead><tr>
+              <th>${esc(t.name)}</th><th class="num">${esc(t.pending)}</th><th class="num">${esc(t.consumers)}</th>
+              <th class="num">${esc(t.enqueued)}</th><th class="num">${esc(t.dequeued)}</th>
+              <th class="num">${esc(t.mem)}</th><th>${esc(t.actions)}</th>
+            </tr></thead>
+            <tbody id="rows">${destinationRows()}</tbody>
+          </table>
+          ${state.messages || state.selected ? renderMessagePanel() : ""}`;
+        bindDestinationEvents();
+        if (state.selected) bindMessageEvents();
+      }
+
+      function renderMessagePanel() {
+        const messages = state.messages;
+        const notFound = messages && messages.exists === false;
+        const rows = !messages ? "" : (messages.messages || []).map((m, index) => `
+          <tr class="selectable" data-index="${index}">
+            <td style="word-break:break-all">${esc(m.messageId)}</td>
+            <td class="muted">${fmtTime(m.timestamp)}</td>
+            <td class="muted">${esc(m.correlationId || "")}</td>
+            <td class="num">${fmt(m.priority)}</td>
+            <td><button class="btn small" data-act="view">${esc(t.browse)}</button>
+                <button class="btn small" data-act="move">${esc(t.move)}</button>
+                <button class="btn small" data-act="delmsg">${esc(t.del)}</button></td>
+          </tr>`).join("");
+        return `
+          <div class="toolbar" style="margin-top:18px">
+            <strong>${esc(state.selected.name)}</strong>
+            ${state.selected.dlq ? `<span class="badge">${esc(t.dlqBadge)}</span>` : ""}
+            <span class="muted">${messages ? `${messages.total} ${esc(t.total)}` : ""}</span>
+            ${messages?.truncated ? `<span class="badge gray">${esc(t.truncated.replace("{n}", messages.messages.length))}</span>` : ""}
+            <div class="grow"></div>
+            <input id="selector" placeholder="${esc(t.selector)}" value="${esc(state.selector)}" style="min-width:200px" />
+            <button class="btn" id="apply-selector">${esc(t.apply)}</button>
+            <button class="btn" id="browse-refresh">${esc(t.refresh)}</button>
+            <button class="btn primary" id="send-msg">${esc(t.send)}</button>
+          </div>
+          ${notFound ? `<div class="empty">${esc(t.notFound)}</div>` : `
+          <table>
+            <thead><tr><th>ID</th><th>${esc(t.uptime)}</th><th>Correlation</th><th class="num">Pri</th><th>${esc(t.actions)}</th></tr></thead>
+            <tbody id="msg-rows">${rows || `<tr><td colspan="5" class="empty">${esc(t.empty)}</td></tr>`}</tbody>
+          </table>`}`;
+      }
+
+      function bindDestinationEvents() {
+        $("#refresh").onclick = withLoading(async () => { await loadDestinations(); }, renderDestinations);
+        $("#search").oninput = (e) => {
+          state.search = e.target.value;
+          $("#rows").innerHTML = destinationRows();
+          bindRowEvents();
+        };
+        $("#new-dest").onclick = () => createDestinationDialog();
+        bindRowEvents();
+      }
+
+      function bindRowEvents() {
+        document.querySelectorAll("#rows tr.selectable").forEach((row) => {
+          const name = row.dataset.name;
+          const dest = state.destinations.find((d) => d.name === name);
+          row.querySelector('[data-act="open"]').onclick = (e) => { e.stopPropagation(); openDestination(dest); };
+          row.querySelector('[data-act="send"]').onclick = (e) => { e.stopPropagation(); sendDialog(dest); };
+          row.querySelector('[data-act="purge"]').onclick = (e) => { e.stopPropagation(); purgeDialog(dest); };
+          row.querySelector('[data-act="delete"]').onclick = (e) => { e.stopPropagation(); deleteDestinationDialog(dest); };
+          row.onclick = () => openDestination(dest);
+        });
+      }
+
+      function bindMessageEvents() {
+        $("#browse-refresh").onclick = withLoading(loadMessages, renderDestinations);
+        $("#apply-selector").onclick = withLoading(async () => { state.selector = $("#selector").value.trim(); await loadMessages(); }, renderDestinations);
+        $("#send-msg").onclick = () => sendDialog(state.selected);
+        document.querySelectorAll("#msg-rows tr.selectable").forEach((row) => {
+          const message = state.messages.messages[Number(row.dataset.index)];
+          row.querySelector('[data-act="view"]').onclick = (e) => { e.stopPropagation(); messageDrawer(message); };
+          row.querySelector('[data-act="move"]').onclick = (e) => { e.stopPropagation(); moveDialog(message); };
+          row.querySelector('[data-act="delmsg"]').onclick = (e) => { e.stopPropagation(); deleteMessageDialog(message); };
+          row.onclick = () => messageDrawer(message);
+        });
+      }
+
+      // ---------- dialogs ----------
+      async function openDestination(dest) {
+        state.selected = dest;
+        state.selector = "";
+        try {
+          await withLoading(loadMessages, renderDestinations)();
+        } catch (error) { showError(error); }
+      }
+
+      function sendDialog(dest) {
+        const body = { destination: dest?.name || state.selected?.name || "" };
+        confirmDialog({
+          title: t.sendTitle + " " + (body.destination || ""),
+          impact: t.autoCreate,
+          confirmLabel: t.send,
+          body: `
+            <div class="field"><label>${esc(t.destName)}</label>
+              <input data-field="destination" value="${esc(body.destination)}" /></div>
+            <div class="field"><label>${esc(t.body)}</label>
+              <textarea data-field="body">{}</textarea></div>
+            <div class="field"><label>${esc(t.properties)}</label>
+              <div id="prop-rows"></div>
+              <button class="btn small" id="add-prop" type="button">${esc(t.addProp)}</button></div>`,
+        }).then(async (values) => {
+          if (!values) return;
+          const properties = {};
+          document.querySelectorAll("#prop-rows .prop-row").forEach((row) => {
+            const [k, v] = row.querySelectorAll("input");
+            if (k.value.trim()) properties[k.value.trim()] = v.value;
+          });
+          // Re-open is not needed: values were read from the modal before it closed.
+          try {
+            await rpc("activemq/send", {
+              destination: values.destination,
+              kind: state.kind,
+              body: values.body,
+              properties,
+            });
+            toast(t.sent);
+            if (state.selected?.name === values.destination) await withLoading(loadMessages, renderDestinations)();
+            else await withLoading(loadDestinations, renderDestinations)();
+          } catch (error) { showError(error); }
+        });
+        // wire "add property" after the modal is in the DOM
+        requestAnimationFrame(() => {
+          const addBtn = $("#add-prop");
+          if (addBtn) addBtn.onclick = () => addPropRow();
+        });
+      }
+
+      function addPropRow() {
+        const row = document.createElement("div");
+        row.className = "prop-row";
+        row.innerHTML = `<input placeholder="key" /><input placeholder="value" />
+          <button class="btn small" type="button">✕</button>`;
+        row.querySelector("button").onclick = () => row.remove();
+        $("#prop-rows").appendChild(row);
+      }
+
+      async function purgeDialog(dest) {
+        const known = typeof dest.pending === "number";
+        const impact = known
+          ? t.confirmPurge.replace("{n}", dest.pending.toLocaleString()).replace("{name}", dest.name)
+          : t.confirmPurgeUnknown.replace("{name}", dest.name);
+        const ok = await confirmDialog({ title: t.purgeTitle, impact, confirmLabel: t.purge, danger: true });
+        if (!ok) return;
+        try {
+          await rpc("activemq/purge", { destination: dest.name, kind: state.kind });
+          toast(t.purged);
+          if (state.selected?.name === dest.name) await withLoading(async () => { await loadDestinations(); await loadMessages(); }, renderDestinations)();
+          else await withLoading(loadDestinations, renderDestinations)();
+        } catch (error) { showError(error); }
+      }
+
+      async function deleteDestinationDialog(dest) {
+        const known = typeof dest.pending === "number";
+        const impact = known
+          ? t.confirmDelDest.replace("{name}", dest.name) + ` (${dest.pending.toLocaleString()} pending)`
+          : t.confirmDelDest.replace("{name}", dest.name);
+        const ok = await confirmDialog({ title: t.delTitle, impact, confirmLabel: t.del, danger: true });
+        if (!ok) return;
+        try {
+          await rpc("activemq/deleteDestination", { destination: dest.name, kind: state.kind });
+          toast(t.deleted);
+          if (state.selected?.name === dest.name) { state.selected = null; state.messages = null; }
+          await withLoading(loadDestinations, renderDestinations)();
+        } catch (error) { showError(error); }
+      }
+
+      async function deleteMessageDialog(message) {
+        const impact = t.confirmDelMsg.replace("{id}", message.messageId).replace("{name}", state.selected.name);
+        const ok = await confirmDialog({ title: t.delMsg, impact, confirmLabel: t.del, danger: true });
+        if (!ok) return;
+        try {
+          await rpc("activemq/removeMessage", { destination: state.selected.name, kind: state.kind, messageId: message.messageId });
+          toast(t.deleted);
+          await withLoading(loadMessages, renderDestinations)();
+        } catch (error) { showError(error); }
+      }
+
+      async function moveDialog(message) {
+        const impact = t.confirmMoveMsg.replace("{id}", message.messageId).replace("{name}", state.selected.name);
+        const values = await confirmDialog({
+          title: t.moveTitle, impact, confirmLabel: t.move,
+          body: `<div class="field"><label>${esc(t.moveTarget)}</label>
+            <input data-field="target" list="dest-list" placeholder="${esc(t.queue)}" />
+            <datalist id="dest-list">${state.destinations.map((d) => `<option value="${esc(d.name)}"></option>`).join("")}</datalist></div>`,
+        });
+        if (!values || !values.target) return;
+        try {
+          await rpc("activemq/moveMessage", {
+            destination: state.selected.name, kind: state.kind,
+            messageId: message.messageId, target: values.target,
+          });
+          toast(t.moved);
+          await withLoading(async () => { await loadDestinations(); await loadMessages(); }, renderDestinations)();
+        } catch (error) { showError(error); }
+      }
+
+      async function createDestinationDialog() {
+        const values = await confirmDialog({
+          title: t.newDest, confirmLabel: t.create,
+          body: `
+            <div class="field"><label>${esc(t.destKind)}</label>
+              <select data-field="kind">
+                <option value="Queue" ${state.kind === "Queue" ? "selected" : ""}>${esc(t.queue)}</option>
+                <option value="Topic" ${state.kind === "Topic" ? "selected" : ""}>${esc(t.topic)}</option>
+              </select></div>
+            <div class="field"><label>${esc(t.destName)}</label>
+              <input data-field="destination" placeholder="orders.new" /></div>`,
+        });
+        if (!values || !values.destination) return;
+        try {
+          await rpc("activemq/createDestination", { destination: values.destination, kind: values.kind });
+          toast(t.created);
+          state.kind = values.kind;
+          await withLoading(loadDestinations, renderDestinations)();
+        } catch (error) { showError(error); }
+      }
+
+      // ---------- message drawer ----------
+      function prettyBody(body) {
+        if (typeof body !== "string") return JSON.stringify(body ?? "", null, 2);
+        try { return JSON.stringify(JSON.parse(body), null, 2); } catch { return body; }
+      }
+      function messageDrawer(message) {
+        const mask = document.createElement("div");
+        mask.className = "drawer-mask";
+        const headers = [
+          ["JMSMessageID", message.messageId],
+          ["JMSTimestamp", fmtTime(message.timestamp)],
+          ["JMSCorrelationID", message.correlationId],
+          ["JMSPriority", message.priority],
+          ["JMSExpiration", message.expiry],
+          ["JMSDeliveryMode", message.deliveryMode],
+          ["JMSRedelivered", message.redelivered],
+          ["JMSDestination", message.destination],
+          ["JMSReplyTo", message.replyTo],
+          ["JMSType", message.type],
+          ["JMSXGroupID", message.groupId],
+        ].filter(([, v]) => v !== null && v !== undefined && v !== "");
+        const props = Object.entries(message.properties || {});
+        mask.innerHTML = `
+          <div class="drawer" role="dialog" aria-modal="true">
+            <div class="toolbar">
+              <h2>${esc(t.browse)}</h2><div class="grow"></div>
+              <button class="btn" id="copy-body">${esc(t.copyBody)}</button>
+              <button class="btn" id="close">${esc(t.cancel)}</button>
+            </div>
+            <div><strong>${esc(t.body)}</strong><pre id="body">${esc(prettyBody(message.body))}</pre></div>
+            <details open><summary>${esc(t.headers)} (${headers.length})</summary>
+              <dl class="kv">${headers.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
+            <details open><summary>${esc(t.props)} (${props.length})</summary>
+              ${props.length
+                ? `<dl class="kv">${props.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</dd>`).join("")}</dl>`
+                : `<div class="muted">–</div>`}</details>
+          </div>`;
+        overlay.appendChild(mask);
+        const close = () => mask.remove();
+        $("#close", mask).onclick = close;
+        mask.addEventListener("click", (e) => { if (e.target === mask) close(); });
+        $("#copy-body", mask).onclick = async () => {
+          try {
+            await window.dbxPlugin.copy(typeof message.body === "string" ? message.body : JSON.stringify(message.body));
+            toast(t.copied);
+          } catch (error) { showError(error); }
+        };
+      }
+
+      // ---------- plumbing ----------
+      function withLoading(action, render) {
+        return async (...args) => {
+          if (state.loading) return;
+          state.loading = true;
+          try {
+            await action(...args);
+            renderNav();
+            render();
+          } catch (error) {
+            showError(error);
+            renderNav();
+            render();
+          } finally {
+            state.loading = false;
+          }
+        };
+      }
+
+      function render() {
+        renderNav();
+        if (state.view === "overview") renderOverview();
+        else renderDestinations();
+      }
+
+      async function switchView(view) {
+        state.view = view;
+        state.kind = view === "topics" ? "Topic" : "Queue";
+        if (view !== "overview") {
+          state.selected = null;
+          state.messages = null;
+          state.search = "";
+          await withLoading(loadDestinations, renderDestinations)();
+        } else {
+          await withLoading(loadOverview, renderOverview)();
+        }
+      }
+
+      async function init() {
+        await window.dbxPlugin.ready;
+        const locale = (window.dbxPlugin.locale || "en").toLowerCase();
+        t = locale.startsWith("zh") ? STRINGS["zh-CN"] : STRINGS.en;
+        document.documentElement.lang = locale.startsWith("zh") ? "zh-CN" : "en";
+        state.connectionId = window.dbxPlugin.context?.connectionId || null;
+        renderNav();
+        document.querySelectorAll("nav button").forEach((button) => {
+          button.onclick = () => switchView(button.dataset.view).catch(showError);
+        });
+        if (!state.connectionId) {
+          main.innerHTML = `<div class="error-banner">${esc(t.errTitle)}: connectionId is missing in workbench context</div>`;
+          return;
+        }
+        try {
+          await withLoading(async () => { await loadOverview(); await loadDestinations(); }, render)();
+        } catch (error) { showError(error); }
+      }
+
+      window.dbxPlugin.onContext((context) => {
+        const next = context?.connectionId || null;
+        if (next !== state.connectionId) {
+          state.connectionId = next;
+          state.selected = null;
+          state.messages = null;
+          init().catch(showError);
+        }
+      });
+
+      init().catch((error) => {
+        main.innerHTML = `<div class="error-banner">${esc(error?.message || String(error))}</div>`;
+      });
+    </script>
+  </body>
+</html>
