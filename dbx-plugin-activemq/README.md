@@ -41,11 +41,33 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
 ```bash
 npm install --global @dbx-app/plugin-cli
 dbx-plugin dev --path . --port 5190     # dev host, no DBX desktop needed
-GOARCH=amd64 dbx-plugin package .       # build an unsigned .dbxp candidate
+GOARCH=amd64 dbx-plugin package .       # windows-x64 .dbxp candidate
 ```
 
 > On a 32-bit Go toolchain, set `GOARCH=amd64`: the bundled Go SDK does not
 > build for `386` (`constant 4294967295 overflows int`).
+
+### Linux (DBX Docker/web host) package
+
+`dbx-plugin package` refuses cross-target builds ("Native plugin target does
+not match build host"). The `.dbxp` format itself is target-agnostic (zip +
+per-file sha256 `checksums.json`), so build the sidecar with Go's native
+cross-compilation and assemble the candidate with the bundled script:
+
+```bash
+cd backend
+# point GOWORK at the CLI's bundled SDK (same trick the CLI uses)
+GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/activemq .
+cd ..
+python3 scripts/package-linux.py /tmp/activemq
+# → dist/com.zhjfs.activemq-0.1.0-linux-x64.dbxp (+ .artifact.json)
+```
+
+The script mirrors the CLI's packaging exactly: same whitelist, same
+manifest rewrite (`entrypoints.backend.executable` → `bin/<target>/<name>`,
+obsolete `protocol_versions`/`transport` dropped), same `checksums.json` and
+`artifact.json` schemas — verified byte-level against a CLI-built package.
+The binary is a static x86-64 ELF, so it runs in any amd64 DBX container.
 
 Credentials are stored by DBX (password field uses `binding: "secret"` →
 Secret Store) and never written to config, context, events or logs; sidecar

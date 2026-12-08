@@ -15,8 +15,6 @@
   },
   "entrypoints": {
     "backend": {
-      "protocol_versions": [1],
-      "transport": "stdio-jsonl",
       "executable": "bin/activemq"
     },
     "ui": {
