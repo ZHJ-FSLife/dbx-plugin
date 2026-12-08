@@ -26,8 +26,28 @@ type jolokia struct {
 	http   *http.Client
 }
 
+// connField reads a connection field from the host payload. Standard bindings
+// (name/host/port/username/password/database) are flattened onto the connection
+// object; binding:"secret" fields live in connection_secrets and binding:"config"
+// fields in external_config (verified against the dev host lifecyclePayload;
+// the real host follows the same contract).
+func connField(conn map[string]any, key string) string {
+	if value := strField(conn, key); value != "" {
+		return value
+	}
+	if secrets, ok := conn["connection_secrets"].(map[string]any); ok {
+		if value := strField(secrets, key); value != "" {
+			return value
+		}
+	}
+	if config, ok := conn["external_config"].(map[string]any); ok {
+		return strField(config, key)
+	}
+	return ""
+}
+
 func newJolokia(conn map[string]any) (*jolokia, error) {
-	host := strField(conn, "host")
+	host := connField(conn, "host")
 	if host == "" {
 		if runtime, ok := conn["runtime"].(map[string]any); ok {
 			host = strField(runtime, "host")
@@ -46,10 +66,10 @@ func newJolokia(conn map[string]any) (*jolokia, error) {
 		port = 8161
 	}
 	scheme := "http"
-	if boolField(conn, "ssl") {
+	if connBool(conn, "ssl") {
 		scheme = "https"
 	}
-	path := strField(conn, "jolokia_path")
+	path := connField(conn, "jolokia_path")
 	if path == "" {
 		path = "/api/jolokia/"
 	}
@@ -63,8 +83,8 @@ func newJolokia(conn map[string]any) (*jolokia, error) {
 	return &jolokia{
 		base:   fmt.Sprintf("%s://%s:%d%s", scheme, host, port, path),
 		origin: origin,
-		user:   strField(conn, "username"),
-		pass:   strField(conn, "password"),
+		user:   connField(conn, "username"),
+		pass:   connField(conn, "password"),
 		http:   &http.Client{Timeout: 20 * time.Second},
 	}, nil
 }
@@ -226,9 +246,17 @@ func intField(m map[string]any, key string) int {
 	return 0
 }
 
-func boolField(m map[string]any, key string) bool {
-	value, _ := m[key].(bool)
-	return value
+// connBool reads a boolean connection field from the flattened payload or from
+// external_config (binding:"config" booleans land there as JSON booleans).
+func connBool(conn map[string]any, key string) bool {
+	if value, ok := conn[key].(bool); ok && value {
+		return true
+	}
+	if config, ok := conn["external_config"].(map[string]any); ok {
+		value, _ := config[key].(bool)
+		return value
+	}
+	return false
 }
 
 func truncate(text string, limit int) string {
