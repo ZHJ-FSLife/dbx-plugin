@@ -1,0 +1,190 @@
+# 打包、调试与发布到 DBX 商店
+
+> 来源：官方文档「构建候选包」「本地调试和验证」「提交官方商店的完整流程」「更新已有插件」「签名和发布者身份」「应该提交到哪个仓库」。
+
+## 仓库归属（先想清楚改哪里）
+
+| 你要修改的内容 | 提交位置 | 向 DBX 官方提 PR？ |
+|----------------|----------|--------------------|
+| 插件前端、Rust/Go 后端、测试和发布脚本 | 插件自己的源码仓库 | 否；在自己仓库开发和发布 |
+| 新插件上架、版本更新、商店图标和介绍 | `t8y2/dbx-store` | 是，目标分支 main |
+| DBX 插件 Host、Manifest/Marketplace Schema、SDK、CLI、Packager | `t8y2/dbx` | 是，目标分支 main |
+| DBX 官方示例或插件开发文档 | `t8y2/dbx` | 是 |
+| 某个第三方插件自身的 Bug | 该插件的源码仓库 | 不要提交到 dbx-store |
+| 自定义或企业私有仓库 | 你的私有仓库 | 不需要向官方商店提交 |
+| 数据库厂商 JDBC Driver JAR | 不提交到 Git | 用户在本机/服务器导入 |
+
+> **插件上架 PR 提交到 `t8y2/dbx-store`，不是 `t8y2/dbx`。**
+> DBX 官方维护但需独立发布节奏的插件也用独立源码仓库；只有与 Host 强耦合的最小示例、SDK 验证项目或维护者明确同意的组件才放进 t8y2/dbx。
+
+## 打包候选包
+
+```bash
+dbx-plugin package .
+# → dist/<plugin-id>-<version>-<target>.dbxp          （未签名审核候选包）
+# → dist/<plugin-id>-<version>-<target>.artifact.json （target/url/sha256/size 元数据）
+
+dbx-plugin package . --target universal --output-dir dist \
+  --artifact-url https://downloads.example.com/my-plugin.dbxp
+```
+
+- 前端-only 默认 `universal` target；Rust/Go 默认当前平台 target（含 Sidecar 需按 OS+CPU 分别构建）
+- 只打包 `dbx-plugin.toml` 的 `[package].include` 白名单；拒绝符号链接、越界路径、`.dbx-dev`、过大的文件、不安全输出位置
+- 不要把 `dist/` 或开发数据再次作为输入目录
+- 官方插件作者**不创建或持有 DBX Store 私钥**；生成的 GitHub Release 工作流按平台构建候选包并合并出 `release-candidates.json`
+
+## 本地调试
+
+```bash
+dbx-plugin dev --path . --port 5190          # 独立开发宿主，不启动 DBX 桌面端
+dbx-plugin dev --path . --data-dir /tmp/my-plugin-dev
+# --port 0 或端口被占用时自动选可用端口
+```
+
+- 打开终端输出的 `http://127.0.0.1:5190/`
+- dev 不自动安装前端依赖；构建由 `dbx-plugin.toml` 的 `[dev]` 命令决定
+- `ui_watch` 需在完整成功构建后单独输出一行 `DBX_UI_BUILD_SUCCESS` 才热重载
+- 调试页：语言/主题/自动重载/日志面板；日志内存保留最近 500 条，密码、Token、Manifest Secret 脱敏
+- `.dbx-dev/` 可能含明文凭据——**必须 .gitignore**
+- 脱敏日志脚本读取：`curl -sS 'http://127.0.0.1:5190/api/diagnostics?after=0&limit=100&level=error'`（后续用 `nextAfter`、`instanceId`）
+- 开发宿主只模拟受支持的 Host API 子集；**安装、签名、真实 Secret Store、桌面端生命周期、生产权限必须再用真实 DBX 验证**
+
+### 本地测试未签名包
+
+插件中心显式开启「**允许安装未签名开发包**」；该选项不会放宽官方商店安装校验。
+
+## 提交官方商店的完整流程
+
+### 第一步：发布源码和候选 Release
+
+插件源码仓库创建版本 Tag 和 GitHub Release，包含：
+- 每个平台的未签名 `.dbxp` 候选包
+- 每个候选包对应的 `.artifact.json`
+- 汇总后的 `release-candidates.json`
+- Release Notes 和对应源码 Tag
+
+候选包可放 GitHub Releases/CDN/对象存储，但**不要把 .dbxp 提交到 Git 历史**。
+
+### 第二步：让 dbx-store 自动创建候选 PR
+
+- dbx-store 同步 Workflow 定期检查 `automation/plugin-sources.json` 中已注册且 `autoUpdate: true` 的公开插件仓库
+- 读取最新 Release 的 `release-candidates.json`，创建或更新唯一的 `candidates/<plugin-id>.json`
+- 已启用自动更新的作者**不需要**每版本手工建 Issue/PR，也不需要在插件仓库配置签名 Secret
+- 首次上架或要改商店展示字段时，才按 dbx-store 贡献指南提供发布者和候选信息
+
+**`.dbx-store.json`**（可选商店元数据，仅首次登记或主动改名称/标签/许可证/主页时用；非运行时 Manifest，不放签名私钥）：
+
+```json
+{
+  "name": "Example Files",
+  "description": "Browse files from an example service.",
+  "icon": "assets/plugin.svg",
+  "tags": ["files", "storage"],
+  "permissions": ["host.workbench"],
+  "source": "https://github.com/example/dbx-plugin-files",
+  "homepage": "https://github.com/example/dbx-plugin-files",
+  "license": "Apache-2.0",
+  "releaseNotes": "Initial release."
+}
+```
+
+允许字段：name、description、icon、tags、permissions、source、homepage、license、releaseNotes、localizations。
+`autoUpdate` 是 dbx-store 侧注册字段，不是此文件字段。
+
+**首次上架（未登记自动同步时）**：手动 Fork dbx-store，向 main 提一个 PR，包含：
+- `publishers/<publisher-id>.json`（发布者首次需要）
+- `candidates/<plugin-id>.json`
+
+不需要先创建单独 Issue；CI 会在签名前有意保持 `open candidate(s) awaiting DBX Store signing`，签名 Workflow 回写正式目录后才变绿。
+也可提 PR 登记自动同步源（或请维护者登记）；无需在插件仓库加 App 私钥。
+
+**候选文件关键结构**（只引用插件仓库自己的未签名 Release 资产，**不能填官方 signingKeyId**）：
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "com.example.files",
+  "publisher": "example",
+  "version": "0.1.0",
+  "name": "Example Files",
+  "source": "https://github.com/example/dbx-plugin-files/tree/v0.1.0",
+  "license": "Apache-2.0",
+  "targets": [
+    {
+      "target": "universal",
+      "url": "https://github.com/example/dbx-plugin-files/releases/download/v0.1.0/com.example.files-0.1.0-universal.dbxp",
+      "sha256": "<64 位十六进制 SHA-256>",
+      "size": 123456
+    }
+  ]
+}
+```
+
+新版本仅提交新增版本；**生成的 `plugins/<plugin-id>.json` 和 `catalog/index.json` 不要手工编辑**。
+
+### 第三步：DBX Store 审核并签名
+
+维护者检查源码、Manifest、权限、候选 SHA-256、大小和原生行为。通过后受保护的签名 Workflow：
+1. 按已审核 SHA-256 和大小下载候选包
+2. 确认候选包没有已有签名，核对插件 ID 和版本
+3. 使用 DBX Store 仓库密钥添加 **Ed25519 签名**
+4. 发布最终 `.dbxp`、最终 artifact metadata 和 signing receipt
+
+开发者不会接触官方仓库私钥。
+
+### 第四步：合并候选 PR
+
+签名 Workflow 把最终 `plugins/<plugin-id>.json` 和生成的 `catalog/index.json` 回写到同一候选 PR，签名包/artifact metadata/signing receipt 发布到 dbx-store Release；校验通过后维护者审核合并。
+
+**上架/更新 PR 中不要包含**：
+- `.dbxp` 二进制
+- 插件完整源码副本
+- Ed25519 私钥、Token 或下载凭据
+- 未经 DBX Store 签名的候选包 URL
+- 自行伪造的 `verified: true`
+
+## 更新已有插件
+
+1. 修改插件源码，**递增 `manifest.json` 的 `version`**（不复用旧版本号）
+2. 发布新的源码 Tag 和候选 Release（**旧 Release 资产不可覆盖**）
+3. 等同步 Workflow 创建/更新 `automation/plugin-release/<plugin-id>/<version>` 候选 PR
+4. 维护者审核、签名并合并；目录随后包含新版本和对应平台包
+
+未启用自动同步才手动按 dbx-store 贡献指南提交 `candidates/<plugin-id>.json`；新版本只提交新版本候选信息，不手工重写 `plugins/` 或 `catalog/`。
+
+插件代码问题在插件源码仓库修复；只有目录、审核状态、最终下载地址、哈希、大小或商店文案变更才进 dbx-store。
+
+## 签名和发布者身份
+
+DBX 当前使用**单一仓库签名**：
+
+| 概念 | 含义 |
+|------|------|
+| `publisher` | 作者归属和商店记录 |
+| `signingKeyId` | 发布最终安装包的仓库密钥 |
+| 官方插件 | DBX Store 审核后统一签名 |
+| 自定义/私有仓库 | 仓库运营方维护自己的密钥 |
+| 开发者签名/双签名 | 不是当前上架要求 |
+
+- 人工审核决定插件能否展示；Ed25519 仓库签名保证审核后的安装包没被替换。签名**不能替代源码审查**，也不是原生 Sidecar 的操作系统沙箱
+- **官方商店插件作者不要运行 keygen，也不要自行填写 signingKeyId**
+- 私有仓库才用 CLI 高级签名工具：
+
+```bash
+dbx-plugin keygen company.plugins.release
+source .dbx-repository-signing-key.env   # 32 字节 Ed25519 seed，Unix 权限 0600
+# 输出 Key ID 和 Base64 公钥；私钥文件绝不能提交 Git
+# 自定义仓库还必须把公钥加入自己的 DBX 信任配置
+```
+
+- `artifact.json` 的 target/url/sha256/size 绑定确切字节；官方签名后才增加 `signingKeyId`
+- **已发布资产不可覆盖**：任何字节变化都必须递增插件版本并重新审核
+
+## 相关资料（官方链接）
+
+- 插件开发文档：https://dbxio.com/cn/docs/plugin-development
+- JDBC 插件与数据库驱动（文档内「相关资料」）
+- 从源码编译与参与贡献（文档内「相关资料」）
+- t8y2/dbx 插件平台源码
+- t8y2/dbx-store 官方商店仓库
+- Manifest Schema：https://raw.githubusercontent.com/t8y2/dbx/main/plugins/manifest.schema.json

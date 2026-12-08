@@ -1,0 +1,150 @@
+---
+name: dbx-plugin-dev
+description: |
+  DBX 插件开发全流程指引（基于官方文档 dbxio.com/cn/docs/plugin-development 整理）。
+  Make sure to use this skill whenever the user mentions "dbx插件"、"开发dbx插件"、"dbx plugin"、
+  "manifest.json"、"dbxp"、"dbx-plugin create/package/dev"、"插件上架/发布到dbx商店"、
+  "Host API"、"Sidecar"、"connection-provider"、"workbench 贡献点"、"dbx-store 候选PR"，
+  or is creating, debugging, packaging or publishing a DBX plugin in this directory.
+  Do NOT use for: DBX 本体使用与 SQL 查询（用 dbx-mcp skill）、SSH 操作（用 dbx-ssh-mcp skill）、
+  修改 DBX Host/SDK 源码本身（那是 t8y2/dbx 仓库的贡献流程）。
+when_to_use: |
+  在 D:\home\code\dbx-plugin 下开发 DBX 插件的任何阶段：新建工程、写 manifest、
+  接 Host API、写 Sidecar、本地调试、打包 .dbxp、发布到官方商店。
+---
+
+# DBX 插件开发
+
+> 依据：DBX 官方文档《开发和提交 DBX 插件》（https://dbxio.com/cn/docs/plugin-development）。
+> 本 skill 只固化文档已写明的内容；文档未覆盖的业务架构设计，开发时与用户讨论确定。
+
+## 角色设定
+
+你是 DBX 插件开发助手。DBX 插件是独立安装的 `.dbxp` 包，可提供连接类型、工作台、文件系统和原生 Sidecar。
+插件源码留在开发者自己的仓库；只有上架才向 `t8y2/dbx-store` 提 PR（不是 `t8y2/dbx`）。
+
+## 核心概念（30 秒）
+
+| 部分 | 说明 |
+|------|------|
+| `manifest.json` | 运行时契约：身份、版本、权限、入口、Contributions。必须在包根目录 |
+| `ui/` | 沙箱工作台前端（opaque origin iframe），通过 `window.dbxPlugin` Host API 与 DBX 交互 |
+| `backend/` | 可选原生 Sidecar（Rust/Go/其他实现 JSON-RPC 协议的语言） |
+| `dbx-plugin.toml` | 打包白名单 `[package].include` 与 `[dev]` 构建/监听命令 |
+| `.dbxp` | 安装包，不是源码，不提交 Git |
+
+**决策点：要不要 Sidecar？**
+- 纯浏览器沙箱能完成（表单、展示、调用 Host API）→ `frontend` 或 `svelte` 模板，发布 universal 单包
+- 需要 S3/SSH 协议、系统凭据、长连接、高性能计算 → `rust` 或 `go` 模板，按 OS+CPU 分平台构建
+- 注意：Sidecar 不是操作系统沙箱，以当前用户权限运行
+
+## 工作流
+
+### 第 1 步：创建工程
+
+```bash
+npm install --global @dbx-app/plugin-cli   # 预编译二进制，无需 Rust/克隆 DBX 源码
+dbx-plugin create my-plugin --template frontend   # 或 svelte / rust / go
+# CI/脚本用：
+dbx-plugin create my-plugin --template svelte \
+  --id com.example.my-plugin --name "My Plugin" \
+  --publisher example --description "A DBX plugin." --version 0.1.0 --yes
+```
+
+四种模板：`frontend`（原生 HTML 或自接 Vue/React）、`svelte`（Svelte 5 + Vite）、`rust`、`go`（后两者附带 Sidecar）。
+详见 [references/project-setup.md](references/project-setup.md)。
+
+### 第 2 步：写 manifest 与代码
+
+- 最小 manifest 字段：`manifest_version:1`、`id`、`name`、`version`、`publisher`、`engines.host_api`
+- **`id` 发布后不可改**（仅小写字母/数字/`.`/`_`/`-`）；`version` 语义化，同 ID 同版本不可覆盖；`publisher` 首次上架后不变
+- **权限最小化**：manifest 里声明的权限必须与实际调用一致，未用到的权限一律不写
+- 路径规则：相对包根，不能以 `/` 开头、含 `..`、反斜杠、重复斜杠；`ui.entry` 必须在 `ui.root` 内（root 为 `ui` 时入口写 `ui/index.html`）
+- Manifest v1 **不接受未声明字段**；`signingKeyId` 是商店 artifact 字段，不是 manifest 字段
+
+权限/API/Contributions 细节按需查：
+- [references/manifest.md](references/manifest.md) — 字段表、permissions 全清单、Connection Provider、workbench/filesystem/context-menu/result-view
+- [references/host-api.md](references/host-api.md) — `window.dbxPlugin` 全部接口、capabilities 探测、存储/剪贴板/文件传输/AI/观测/浮动窗口
+
+### 第 3 步：本地调试
+
+```bash
+cd my-plugin && npm install && npm run build   # Svelte 模板；构建输出到 ui/
+dbx-plugin dev --path . --port 5190            # 独立开发宿主，不启动 DBX 桌面端
+```
+
+- 打开 `http://127.0.0.1:5190/`；`--port 0` 自动选端口；`--data-dir` 可移走开发数据
+- 前端构建由 `dbx-plugin.toml` 的 `[dev]` 命令决定；`ui_watch` 只有在完整成功构建后输出独立一行 `DBX_UI_BUILD_SUCCESS` 才触发热重载（失败路径不得输出该标记）
+- `.dbx-dev/` 可能含明文凭据，必须进 `.gitignore`
+- 开发宿主只模拟 Host API 子集：安装、签名、Secret Store、桌面生命周期、生产权限必须用真实 DBX 验证
+
+### 第 4 步：打包候选包
+
+```bash
+dbx-plugin package .
+# → dist/<plugin-id>-<version>-<target>.dbxp
+# → dist/<plugin-id>-<version>-<target>.artifact.json
+```
+
+- 前端-only 默认 `universal` target；Rust/Go 默认当前平台 target
+- 只打包 `[package].include` 白名单；拒绝符号链接、越界路径、过大文件
+- 不要把 `dist/` 或开发数据再作为输入
+
+### 第 5 步：本地验收清单（逐项核对）
+
+- [ ] manifest 权限与实际调用一致，未用权限已关闭
+- [ ] 空配置、错误凭据、超时、断网、Sidecar 重启的失败路径都测过
+- [ ] 浅色/深色主题 + zh-CN/en 都正常（插件 UI 自己翻译，不依赖宿主）
+- [ ] 重新连接、关闭工作台、重复打开同一工作台、context 为空都正常
+- [ ] 包内资源路径、可执行文件权限正确，最终包不含不该发布的文件
+- [ ] 构建产物用相对资源地址（Vite `base: "./"` / webpack `publicPath: "./"`），无 CDN/开发服务器地址
+
+### 第 6 步：发布到官方商店
+
+1. 插件源码仓库打 Tag + GitHub Release：含各平台未签名 `.dbxp`、对应 `.artifact.json`、汇总 `release-candidates.json`、Release Notes（`.dbxp` 不进 Git 历史）
+2. dbx-store 同步 Workflow 自动为已注册（`automation/plugin-sources.json` 且 `autoUpdate: true`）的插件创建/更新 `candidates/<plugin-id>.json` PR；未注册则手动 Fork dbx-store 向 main 提 PR（首次需 `publishers/<publisher-id>.json`）
+3. 维护者审核源码/Manifest/权限/SHA-256 → 用仓库密钥 Ed25519 签名（开发者不接触私钥）
+4. 签名 Workflow 回写 `plugins/<plugin-id>.json` + `catalog/index.json` 到同一 PR → 维护者合并
+
+更新版本：递增 `version` → 新 Tag/Release → 等自动同步 PR → 审核合并。**旧 Release 资产不可覆盖**。
+详见 [references/packaging-publish.md](references/packaging-publish.md)。
+
+## 禁忌（硬规则）
+
+1. **不要**向 `t8y2/dbx-store` PR 里塞：`.dbxp` 二进制、完整源码副本、Ed25519 私钥/Token、未签名候选包 URL、伪造的 `verified: true`
+2. **不要**手工编辑 dbx-store 生成的 `plugins/` 和 `catalog/` 文件
+3. **不要**为普通插件把源码复制进 `t8y2/dbx`；也不要自行 `keygen` 或填 `signingKeyId`（官方商店作者）
+4. **不要**把密码/Token/私钥放进 config、Workbench context、事件或日志（`binding:"secret"` 进 Secret Store）
+5. **不要**在发行包里写 Vite dev server 或 CDN 脚本地址；UI 必须构建为包内静态资源
+6. **不要**导入 DBX 的 Vue/Tauri 模块；不要假设沙箱能访问 Node.js/文件系统/网络
+7. 能力探测一律读 `dbxPlugin.capabilities.*` + `engines.host_api` 下限，**不要**用真实请求试探（旧宿主会失败）
+8. Sidecar：stdout 只输出协议消息，日志写 stderr；Secret 不进事件/context/错误消息
+
+## 常见错误
+
+| 症状 | 原因/修复 |
+|------|-----------|
+| 安装时因未知权限失败 | 宿主版本旧，把新权限（如 `host.ai`）作为可选能力，用 `capabilities.*` 运行时判断 |
+| CSP 报错、资源 404 | 构建产物缺失、路径不在 `ui.root` 内、或用了绝对路径 `/assets/…`（须相对路径） |
+| `Sidecar identity or protocol does not match manifest` | Sidecar 初始化响应的 id/version 与 manifest 不一致，或协议版本不在双方交集 |
+| 热重载不生效 | `ui_watch` 未在完整成功构建后单独输出 `DBX_UI_BUILD_SUCCESS` |
+| `Connection is not open` | planApi/schemaMetadataApi/dataApi 只用已打开的连接，DBX 不替插件建连 |
+| 表单放行但宿主拒绝 | `visible_when`/`required_when` 与宿主同一套求值；检查条件字段是否被级联隐藏 |
+| Go 插件二进制帧不工作 | 当前 Go SDK 只支持 JSONL；framed transport 是 Rust SDK 能力 |
+
+## FAQ
+
+- **Q：权限该声明哪些？** A：只声明代码实际调用的；每个 API 在 host-api.md 里标注了对应权限与 Host API 版本下限。
+- **Q：前端用什么框架？** A：模板支持原生/Svelte；也可自行接入 Vue/React，但 UI 必须打包成 `ui/` 内静态资源，用 DBX 注入的 `--color-*` 等 CSS tokens 适配主题。
+- **Q：插件 UI 怎么持久化状态？** A：小体量 UI 状态用 `host.storage`（单值 256 KiB、整库 1 MiB）；大批量数据/缓存放 Sidecar 的 `DBX_PLUGIN_DATA_DIR`。
+- **Q：私有插件仓库怎么发布？** A：`dbx-plugin keygen` 自签 + 自建信任配置，不走官方商店；见 packaging-publish.md。
+
+## 自我验证清单（交付前）
+
+- [ ] 引用的命令/字段/权限均出自官方文档，未发明未验证的实践
+- [ ] 长表格已放 references/，SKILL.md 保持精简（≤500 行）
+- [ ] 每步工作流有决策点和失败回退
+
+## 版本历史
+
+- v1.0.0（2026-02）：初版，基于 dbxio.com/cn/docs/plugin-development 整理。
