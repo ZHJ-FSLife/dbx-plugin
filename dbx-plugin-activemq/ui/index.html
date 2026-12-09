@@ -93,6 +93,48 @@
       tbody tr:hover { background: color-mix(in srgb, var(--color-foreground, #18181b) 5%, transparent); }
       tbody tr.selectable { cursor: pointer; }
       tbody tr.selected { background: color-mix(in srgb, var(--color-primary, #2563eb) 14%, transparent); }
+
+      /* ---------- split layout: scrollable list + docked message panel ---------- */
+      main.split { display: flex; flex-direction: column; overflow: hidden; }
+      main.split > .header, main.split > .toolbar { flex: none; }
+      .dest-list { min-height: 0; }
+      main.split .dest-list { flex: 1 1 auto; overflow-y: auto; }
+      th[data-sort] { cursor: pointer; user-select: none; }
+      th[data-sort]:hover { opacity: .95; background: color-mix(in srgb, var(--color-foreground, #18181b) 5%, transparent); }
+      .sort-ind { font-size: 9px; margin-left: 2px; }
+      .msg-panel {
+        flex: none;
+        position: relative;
+        height: 320px;
+        min-height: 140px;
+        max-height: 75vh;
+        resize: vertical;
+        overflow: auto;
+        border-top: 2px solid var(--color-border, #d4d4d8);
+        background: color-mix(in srgb, var(--color-foreground, #18181b) 3%, var(--color-background, #fff));
+        margin-top: 14px;
+        padding-top: 12px;
+      }
+      .panel-grip {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 10px;
+        cursor: row-resize;
+        z-index: 2;
+      }
+      .panel-grip::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 46px;
+        height: 3px;
+        border-radius: 2px;
+        background: color-mix(in srgb, var(--color-foreground, #18181b) 28%, transparent);
+      }
       .badge {
         display: inline-block;
         font-size: 10px;
@@ -252,6 +294,7 @@
           errTitle: "Error", notFound: "Destination does not exist yet",
           selector: "Selector (e.g. priority='high')", apply: "Apply",
           connectedTo: "Connected to", autoCreate: "Sending creates the destination if absent.",
+          resize: "Drag to resize",
         },
         "zh-CN": {
           overview: "概览", queues: "队列", topics: "主题", loading: "加载中…",
@@ -283,6 +326,7 @@
           errTitle: "错误", notFound: "目的地尚不存在",
           selector: "过滤器（如 priority='high'）", apply: "应用",
           connectedTo: "已连接", autoCreate: "发送时若目的地不存在会自动创建。",
+          resize: "拖动调整高度",
         },
       };
 
@@ -293,6 +337,7 @@
         selected: null,
         selector: "",
         search: "",
+        sort: { key: null, dir: "asc" },
         overview: null,
         destinations: [],
         messages: null,
@@ -400,6 +445,7 @@
       }
 
       function renderOverview() {
+        main.classList.remove("split");
         const b = state.overview?.broker || {};
         const health = state.overview?.health;
         const queues = b.TotalQueuesCount ?? b.TotalManagedQueuesCount ?? "–";
@@ -428,13 +474,34 @@
         $("#refresh").onclick = withLoading(loadOverview, renderOverview);
       }
 
+      function applySort(list) {
+        const { key, dir } = state.sort;
+        if (!key) return list;
+        const sign = dir === "desc" ? -1 : 1;
+        const num = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? -Infinity : Number(v));
+        return [...list].sort((a, b) => {
+          let diff;
+          if (key === "name") {
+            return sign * a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+          }
+          diff = num(a[key]) - num(b[key]);
+          return Number.isNaN(diff) ? 0 : diff * sign;
+        });
+      }
+      function sortTh(key, label, cls = "") {
+        const active = state.sort.key === key;
+        const ind = active ? (state.sort.dir === "asc" ? " ▲" : " ▼") : "";
+        return `<th class="${cls}" data-sort="${key}">${esc(label)}<span class="sort-ind">${ind}</span></th>`;
+      }
+
       function destinationRows() {
         const keyword = state.search.toLowerCase();
         const list = keyword
           ? state.destinations.filter((d) => d.name.toLowerCase().includes(keyword))
           : state.destinations;
-        if (!list.length) return `<tr><td colspan="7" class="empty">${esc(t.noDest)}</td></tr>`;
-        return list.map((d) => {
+        const sorted = applySort(list);
+        if (!sorted.length) return `<tr><td colspan="7" class="empty">${esc(t.noDest)}</td></tr>`;
+        return sorted.map((d) => {
           const selected = state.selected?.name === d.name;
           return `<tr class="selectable ${selected ? "selected" : ""}" data-name="${esc(d.name)}">
             <td>${esc(d.name)}${d.dlq ? `<span class="badge">${esc(t.dlqBadge)}</span>` : ""}</td>
@@ -455,6 +522,8 @@
 
       function renderDestinations() {
         const kindLabel = state.kind === "Queue" ? t.queues : t.topics;
+        const hasPanel = !!(state.messages || state.selected);
+        main.classList.toggle("split", hasPanel);
         main.innerHTML = `
           <div class="header"><h1>${esc(kindLabel)}</h1><span class="muted">${state.destinations.length} ${esc(t.allQueues)}</span>
             <div class="grow"></div>
@@ -464,17 +533,21 @@
             <div class="grow"></div>
             <button class="btn primary" id="new-dest">${esc(t.newDest)}</button>
           </div>
-          <table>
-            <thead><tr>
-              <th>${esc(t.name)}</th><th class="num">${esc(t.pending)}</th><th class="num">${esc(t.consumers)}</th>
-              <th class="num">${esc(t.enqueued)}</th><th class="num">${esc(t.dequeued)}</th>
-              <th class="num">${esc(t.mem)}</th><th>${esc(t.actions)}</th>
-            </tr></thead>
-            <tbody id="rows">${destinationRows()}</tbody>
-          </table>
-          ${state.messages || state.selected ? renderMessagePanel() : ""}`;
+          <div class="dest-list">
+            <table>
+              <thead><tr>
+                ${sortTh("name", t.name)}${sortTh("pending", t.pending, "num")}${sortTh("consumers", t.consumers, "num")}
+                ${sortTh("enqueued", t.enqueued, "num")}${sortTh("dequeued", t.dequeued, "num")}
+                ${sortTh("memoryPercent", t.mem, "num")}<th>${esc(t.actions)}</th>
+              </tr></thead>
+              <tbody id="rows">${destinationRows()}</tbody>
+            </table>
+          </div>
+          ${hasPanel ? renderMessagePanel() : ""}`;
         bindDestinationEvents();
         if (state.selected) bindMessageEvents();
+        const panel = $(".msg-panel");
+        if (panel) initPanel(panel);
       }
 
       function renderMessagePanel() {
@@ -491,7 +564,9 @@
                 <button class="btn small" data-act="delmsg">${esc(t.del)}</button></td>
           </tr>`).join("");
         return `
-          <div class="toolbar" style="margin-top:18px">
+          <div class="msg-panel">
+            <div class="panel-grip" title="${esc(t.resize)}"></div>
+            <div class="toolbar" style="margin-top:0">
             <strong>${esc(state.selected.name)}</strong>
             ${state.selected.dlq ? `<span class="badge">${esc(t.dlqBadge)}</span>` : ""}
             <span class="muted">${messages ? `${messages.total} ${esc(t.total)}` : ""}</span>
@@ -506,7 +581,37 @@
           <table>
             <thead><tr><th>ID</th><th>${esc(t.uptime)}</th><th>Correlation</th><th class="num">Pri</th><th>${esc(t.actions)}</th></tr></thead>
             <tbody id="msg-rows">${rows || `<tr><td colspan="5" class="empty">${esc(t.empty)}</td></tr>`}</tbody>
-          </table>`}`;
+          </table>`}</div>`;
+      }
+
+      function initPanel(panel) {
+        try {
+          const saved = Number(localStorage.getItem("activemq.panelHeight"));
+          if (Number.isFinite(saved) && saved >= 140) panel.style.height = `${saved}px`;
+        } catch { /* opaque origin: storage unavailable */ }
+        const save = () => {
+          try { localStorage.setItem("activemq.panelHeight", String(panel.offsetHeight)); } catch { /* ignore */ }
+        };
+        if ("ResizeObserver" in window) new ResizeObserver(save).observe(panel);
+        const grip = $(".panel-grip", panel);
+        if (grip) {
+          grip.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            const startY = e.clientY;
+            const startH = panel.offsetHeight;
+            const move = (ev) => {
+              const max = Math.round(window.innerHeight * 0.75);
+              panel.style.height = `${Math.min(Math.max(startH + ev.clientY - startY, 140), max)}px`;
+            };
+            const up = () => {
+              document.removeEventListener("pointermove", move);
+              document.removeEventListener("pointerup", up);
+              save();
+            };
+            document.addEventListener("pointermove", move);
+            document.addEventListener("pointerup", up);
+          });
+        }
       }
 
       function bindDestinationEvents() {
@@ -517,6 +622,19 @@
           bindRowEvents();
         };
         $("#new-dest").onclick = () => createDestinationDialog();
+        document.querySelectorAll("th[data-sort]").forEach((th) => {
+          th.onclick = () => {
+            const key = th.dataset.sort;
+            if (state.sort.key === key) state.sort.dir = state.sort.dir === "asc" ? "desc" : "asc";
+            else state.sort = { key, dir: "asc" };
+            document.querySelectorAll("th[data-sort]").forEach((h) => {
+              const active = h.dataset.sort === state.sort.key;
+              h.querySelector(".sort-ind").textContent = active ? (state.sort.dir === "asc" ? " ▲" : " ▼") : "";
+            });
+            $("#rows").innerHTML = destinationRows();
+            bindRowEvents();
+          };
+        });
         bindRowEvents();
       }
 

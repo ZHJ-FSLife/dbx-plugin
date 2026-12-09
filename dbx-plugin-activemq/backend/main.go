@@ -278,12 +278,25 @@ func destinations(s *session, values map[string]any) (any, *dbxpluginsdk.PluginE
 	if err != nil {
 		return nil, dbxpluginsdk.NewError(-32001, err.Error())
 	}
+	seen := make(map[string]struct{}, len(names))
 	items := make([]map[string]any, 0, len(names))
 	for _, name := range names {
+		// Producer/consumer registrations also carry destinationType= and
+		// destinationName= (BrokerMBeanSupport.createProducerName /
+		// createSubscriptionName append ",endpoint=…"), so the wildcard
+		// search matches them too; they are not listable destinations and
+		// would otherwise show up as duplicate rows.
+		if strings.Contains(name, "endpoint=") {
+			continue
+		}
 		destination := destinationOf(name)
 		if destination == "" {
 			continue
 		}
+		if _, duplicate := seen[destination]; duplicate {
+			continue
+		}
+		seen[destination] = struct{}{}
 		item := map[string]any{
 			"name": destination,
 			"kind": kind,
@@ -294,26 +307,46 @@ func destinations(s *session, values map[string]any) (any, *dbxpluginsdk.PluginE
 	if len(items) == 0 {
 		return map[string]any{"items": items}, nil
 	}
-	// One batched read for the four statistics columns (B1-B3, F1).
-	raw, err := s.jmx.read(pattern, "QueueSize", "ConsumerCount", "EnqueueCount", "DequeueCount", "MemoryPercentUsage")
-	if err != nil {
-		// Stats are non-critical: return the list without them.
-		return map[string]any{"items": items, "statsError": err.Error()}, nil
-	}
+	// One batched read for the statistics columns (B1-B3, F1). The wildcard
+	// pattern also matches producer/consumer MBeans, which lack these
+	// attributes and can make the batch read fail; fall back to exact reads
+	// for destinations the batch did not cover.
 	var stats map[string]map[string]any
-	if err := json.Unmarshal(raw, &stats); err != nil {
-		return map[string]any{"items": items}, nil
+	var batchErr error
+	if raw, err := s.jmx.read(pattern, "QueueSize", "ConsumerCount", "EnqueueCount", "DequeueCount", "MemoryPercentUsage"); err != nil {
+		batchErr = err
+	} else if err := json.Unmarshal(raw, &stats); err != nil {
+		batchErr = err
 	}
+	filled := 0
 	for _, item := range items {
-		if value, ok := stats[destinationMBean(s, kind, item["name"].(string))]; ok {
-			item["pending"] = value["QueueSize"]
-			item["consumers"] = value["ConsumerCount"]
-			item["enqueued"] = value["EnqueueCount"]
-			item["dequeued"] = value["DequeueCount"]
-			item["memoryPercent"] = value["MemoryPercentUsage"]
+		mbean := destinationMBean(s, kind, item["name"].(string))
+		value := stats[mbean]
+		if value == nil {
+			raw, err := s.jmx.read(mbean, "QueueSize", "ConsumerCount", "EnqueueCount", "DequeueCount", "MemoryPercentUsage")
+			if err != nil {
+				continue
+			}
+			var single map[string]any
+			if err := json.Unmarshal(raw, &single); err != nil {
+				continue
+			}
+			value = single
 		}
+		filled++
+		item["pending"] = value["QueueSize"]
+		item["consumers"] = value["ConsumerCount"]
+		item["enqueued"] = value["EnqueueCount"]
+		item["dequeued"] = value["DequeueCount"]
+		item["memoryPercent"] = value["MemoryPercentUsage"]
 	}
-	return map[string]any{"items": items}, nil
+	result := map[string]any{"items": items}
+	if filled == 0 && batchErr != nil {
+		// Stats are non-critical: expose the batch failure only when nothing
+		// could be read at all.
+		result["statsError"] = batchErr.Error()
+	}
+	return result, nil
 }
 
 func destinationMBean(s *session, kind, name string) string {
