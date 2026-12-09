@@ -587,7 +587,7 @@ func main() {
 	log.SetOutput(os.Stderr)
 	metadata := dbxpluginsdk.Metadata{
 		ID:           pluginID,
-		Version:      "0.1.0",
+		Version:      resolveVersion(),
 		Capabilities: []string{"connections"},
 	}
 	server := dbxpluginsdk.NewServer(metadata, &plugin{sessions: map[string]*session{}})
