@@ -9,7 +9,11 @@
       * { box-sizing: border-box; }
       body {
         margin: 0;
-        min-height: 100vh;
+        /* Lock the app shell to one viewport: the destinations view splits
+           into a scrolling list and a bottom-docked panel that must share
+           this height instead of growing the page. */
+        height: 100vh;
+        overflow: hidden;
         font-family: var(--font-sans, Inter, ui-sans-serif, system-ui, sans-serif);
         font-size: 13px;
         background: var(--color-background, #fff);
