@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Assemble a linux-x64 .dbxp candidate without the CLI host check.
+"""Assemble a linux-x64 / linux-arm64 .dbxp candidate without the CLI host check.
 
 The official `dbx-plugin package` refuses cross-target builds ("Native plugin
 target does not match build host"), but the .dbxp format is a plain zip of the
-package whitelist plus a sha256 manifest, so the Linux candidate for the DBX
+package whitelist plus a sha256 manifest, so a Linux candidate for the DBX
 Docker/web host can be produced from Windows with `GOOS=linux go build`.
 
 Format (verified against a CLI-built windows-x64 package):
@@ -12,8 +12,11 @@ Format (verified against a CLI-built windows-x64 package):
   artifact.json: {target,url,sha256,size,source:{revision,dirty}}
 
 Usage: GOOS=linux GOARCH=amd64 go build -o /tmp/activemq backend/ && \
-       python3 scripts/package-linux.py /tmp/activemq
+       python3 scripts/package-linux.py /tmp/activemq --target linux-x64
+       GOOS=linux GOARCH=arm64 go build -o /tmp/activemq backend/ && \
+       python3 scripts/package-linux.py /tmp/activemq --target linux-arm64
 """
+import argparse
 import hashlib
 import json
 import os
@@ -23,7 +26,8 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TARGET = "linux-x64"
+# target name -> ELF e_machine (must match the GOARCH the binary was built for)
+TARGETS = {"linux-x64": 62, "linux-arm64": 183}
 BINARY_NAME = "activemq"  # must match dbx-plugin.toml [backend].binary
 
 
@@ -32,13 +36,17 @@ def git(*args):
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("usage: package-linux.py <linux-binary>")
-    binary = sys.argv[1]
+    parser = argparse.ArgumentParser(description="Assemble a Linux .dbxp candidate")
+    parser.add_argument("binary", help="path to the cross-compiled linux backend binary")
+    parser.add_argument("--target", default="linux-x64", choices=sorted(TARGETS),
+                        help="artifact target (default: linux-x64)")
+    args = parser.parse_args()
+    binary, target = args.binary, args.target
     with open(binary, "rb") as fh:
         header = fh.read(20)
-    if header[:4] != b"\x7fELF" or header[4] != 2 or int.from_bytes(header[18:20], "little") != 62:
-        sys.exit("input is not a 64-bit x86 ELF binary")
+    machine = int.from_bytes(header[18:20], "little")
+    if header[:4] != b"\x7fELF" or header[4] != 2 or machine != TARGETS[target]:
+        sys.exit(f"input is not a 64-bit {target} ELF binary (e_machine={machine})")
 
     with open(os.path.join(ROOT, "manifest.json"), encoding="utf-8") as fh:
         manifest = json.load(fh)
@@ -50,7 +58,7 @@ def main():
     # in manifest v1 and are dropped by the CLI as well).
     packaged = json.loads(json.dumps(manifest))
     packaged["entrypoints"]["backend"] = {
-        "executable": f"bin/{TARGET}/{BINARY_NAME}"
+        "executable": f"bin/{target}/{BINARY_NAME}"
     }
 
     with open(os.path.join(ROOT, "dbx-plugin.toml"), encoding="utf-8") as fh:
@@ -79,7 +87,7 @@ def main():
         else:
             sys.exit(f"missing package input: {entry}")
 
-    files[f"bin/{TARGET}/{BINARY_NAME}"] = open(binary, "rb").read()
+    files[f"bin/{target}/{BINARY_NAME}"] = open(binary, "rb").read()
 
     checksums = {
         "algorithm": "sha256",
@@ -90,20 +98,20 @@ def main():
     out_dir = os.path.join(ROOT, "dist")
     os.makedirs(out_dir, exist_ok=True)
     version = manifest["version"]
-    dbxp = os.path.join(out_dir, f"{manifest['id']}-{version}-{TARGET}.dbxp")
+    dbxp = os.path.join(out_dir, f"{manifest['id']}-{version}-{target}.dbxp")
     with zipfile.ZipFile(dbxp, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in ordered:
             data = files[name] if name in files else json.dumps(checksums, indent=2).encode()
             zf.writestr(name, data)
 
     artifact = {
-        "target": TARGET,
+        "target": target,
         "url": os.path.basename(dbxp),
         "sha256": hashlib.sha256(open(dbxp, "rb").read()).hexdigest(),
         "size": os.path.getsize(dbxp),
         "source": {"revision": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain"))},
     }
-    artifact_path = os.path.join(out_dir, f"{manifest['id']}-{version}-{TARGET}.artifact.json")
+    artifact_path = os.path.join(out_dir, f"{manifest['id']}-{version}-{target}.artifact.json")
     with open(artifact_path, "w", encoding="utf-8") as fh:
         json.dump(artifact, fh, indent=2)
         fh.write("\n")

@@ -59,15 +59,27 @@ cd backend
 # point GOWORK at the CLI's bundled SDK (same trick the CLI uses)
 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/activemq .
 cd ..
-python3 scripts/package-linux.py /tmp/activemq
-# → dist/com.zhjfs.activemq-0.1.0-linux-x64.dbxp (+ .artifact.json)
+python3 scripts/package-linux.py /tmp/activemq --target linux-x64
+# → dist/com.zhjfs.activemq-<version>-linux-x64.dbxp (+ .artifact.json)
+
+# linux-arm64 (e.g. DBX container on an ARM host): same flow, GOARCH=arm64
+cd backend
+GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o /tmp/activemq-arm64 .
+cd ..
+python3 scripts/package-linux.py /tmp/activemq-arm64 --target linux-arm64
+# → dist/com.zhjfs.activemq-<version>-linux-arm64.dbxp (+ .artifact.json)
 ```
+
+`--target` defaults to `linux-x64`; the script validates the ELF `e_machine`
+against the requested target (62 = x86-64, 183 = aarch64), so a mismatched
+binary is rejected instead of shipped under the wrong name.
 
 The script mirrors the CLI's packaging exactly: same whitelist, same
 manifest rewrite (`entrypoints.backend.executable` → `bin/<target>/<name>`,
 obsolete `protocol_versions`/`transport` dropped), same `checksums.json` and
 `artifact.json` schemas — verified byte-level against a CLI-built package.
-The binary is a static x86-64 ELF, so it runs in any amd64 DBX container.
+The binary is a static ELF (x86-64 or aarch64 per target), so it runs in any
+matching DBX container.
 
 Credentials are stored by DBX (password field uses `binding: "secret"` →
 Secret Store) and never written to config, context, events or logs; sidecar
@@ -76,7 +88,7 @@ stdout carries only JSON-RPC frames (logs go to stderr).
 ## Layout
 
 ```
-manifest.json        # identity, permissions (none), connection-provider + workbench
+manifest.json        # identity, version (sidecar reports it at startup), permissions, contributions
 dbx-plugin.toml      # packaging whitelist + backend binary name
 backend/             # Go sidecar: Jolokia client + activemq/* RPC methods
 ui/index.html        # workbench UI (vanilla, DBX theme tokens, zh-CN/en)
