@@ -298,13 +298,60 @@ git checkout -b add-<plugin-id>-candidate
 git add candidates/<plugin-id>.json publishers/<id>.json automation/plugin-sources.json
 git commit -m "chore(store): add <plugin-id>@<version> candidate"
 git push -u fork <branch>
+
+# PR 标题/正文必须照商店官方模板，见下方「PR 标题与正文」节
+gh api repos/t8y2/dbx-store/contents/.github/PULL_REQUEST_TEMPLATE.md \
+  --jq .content | base64 -d > pr-body.md   # 逐段填好后
 gh pr create --repo t8y2/dbx-store --head <你>:<branch> \
-  --title "..." --body "..."
+  --title "Add <plugin-id>@<version> candidate + publisher <id> + autoUpdate source" \
+  --body-file pr-body.md
 ```
 
 之后：维护者审核 → 签名 workflow 回写 `plugins/`+`catalog/` → 合并上架。fork PR 的 CI 首次可能显示 "no checks reported"（GitHub 对 fork PR 需维护者手动放行），属正常。
 
 **autoUpdate 生效后**，后续版本只需步骤 1-4：同步 workflow 每小时自动开候选 PR，不再手提。
+
+### PR 标题与正文（必须照商店官方模板）
+
+**反面教训（v0.1.1）**：手提候选 PR 时自造 `## Summary / ## Notes` 结构，缺少维护者按模板逐项核对的披露段落（Permissions、Native sidecar behavior、License、Confirmation），审核信息不完整。商店仓库带官方 PR 模板，**照模板逐段填，不要自创结构**。
+
+**反面教训 2（v0.1.2）**：同一 PR 分支复用到新版本时，只更新了候选文件、标题和正文还停在旧版本（PR 写 0.1.1、分支里是 0.1.2）。**分支每换一个版本，标题和正文必须同步重写**。
+
+```bash
+# 取官方模板（结构随商店演进，不要凭记忆拼）
+gh api repos/t8y2/dbx-store/contents/.github/PULL_REQUEST_TEMPLATE.md \
+  --jq .content | base64 -d > pr-body.md
+```
+
+**标题惯例**（全英文；`feat(store): submit …` 是自动同步 PR 的格式，手提不要用）：
+
+| 场景 | 标题 |
+|------|------|
+| 首次上架 | `Add <plugin-id>@<version> candidate + publisher <id> + autoUpdate source` |
+| 后续更新 | `Add <plugin-id>@<version> candidate (<N> platforms)` |
+| 带卖点的更新 | `Add <Name> <version> (<一句话亮点>)`，如 `Add io.dbx.remotex 0.1.7 (single-pass upload progress, …)` |
+
+**正文 8 段写法**（模板固定段，一段不能少；优秀范例：dbx-store PR #677、#684、#682）：
+
+| 模板段 | 写什么 |
+|--------|--------|
+| `## Plugin submission` | Plugin ID / Version / Publisher ID 三行 |
+| `## Source repository and tag` | 源码仓库 URL + 不可变 tag（`…/tree/<tag>`）+ 完整 commit SHA + 候选 Release 链接；注明候选由 CI 构建，`release-candidates.json` 的 hash/size 即候选文件所 pin 的值 |
+| `## Capabilities and user workflow` | 贡献了什么（workbench / connection-provider / MCP tools / context-menu）、用户怎么建连打开；**更新版**补「自商店当前在架版本以来的变化」（变更条目式） |
+| `## Permissions, data access, and network access` | 逐条列 manifest 权限并说明**用途**；网络访问打到哪（用户配置的目标主机/云 API）、凭据如何存放、无遥测声明 |
+| `## Native sidecar behavior` | 语言/运行时、子进程、监听端口、文件系统写入、外部命令；**纯前端插件写 "None"** |
+| `## License` | SPDX 标识（MIT / Apache-2.0…） |
+| `## Homepage or support URL` | 仓库与 Issues 链接 |
+| `## Confirmation` | 模板原有 3 个 checkbox **原句**勾选 `[x]`，不改写 |
+
+**Verification 段（加分项，优秀 PR 都有）**——放 Confirmation 之后，用证据说话：
+
+- CI run 链接 + 测试通过数（如 `cargo test` 1521 passed / vitest 3112 passed）
+- `node scripts/validate.mjs` 结果（预期只剩官方设计的 awaiting-signing 提示）
+- 下载 1 个候选包核对 SHA-256/size 与 `release-candidates.json` 一致；**`release-assets.githubusercontent.com` 不通时**，用 `gh api repos/<owner>/<repo>/releases` 读 asset 自带的 `digest`（服务端 sha256）和 size 与候选文件交叉核对，无需下载（v0.1.2 实测 5/5 匹配）
+- 手动冒烟：装包后跑通核心功能（写清测了什么、没测什么）；**没测过的不要写**
+
+**提交前自检**：8 段齐全、全英文、checkbox 已勾、正文不含二进制/密钥/未签名候选 URL、标题不带 `chore(store):`（那是 commit message 格式）。
 
 ### DNS 屏蔽时的 wrapper（raw.githubusercontent.com 不可解析）
 

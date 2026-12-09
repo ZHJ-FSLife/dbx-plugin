@@ -106,6 +106,8 @@ dbx-plugin package .
 3. 维护者审核源码/Manifest/权限/SHA-256 → 用仓库密钥 Ed25519 签名（开发者不接触私钥）
 4. 签名 Workflow 回写 `plugins/<plugin-id>.json` + `catalog/index.json` 到同一 PR → 维护者合并
 
+**手提候选 PR（首次/未启用 autoUpdate）**：标题/正文必须照商店官方模板 `t8y2/dbx-store` `.github/PULL_REQUEST_TEMPLATE.md` 的 8 段结构（Plugin submission / Source repository and tag / Capabilities / Permissions / Native sidecar behavior / License / Homepage / Confirmation）+ Verification 证据段（CI run、validate 结果、hash 交叉核对）；不要自造 Summary/Notes（v0.1.1 教训），分支复用到新版本时标题/正文必须同步重写（v0.1.2 教训）。详见 packaging-publish.md「PR 标题与正文」。
+
 更新版本：递增 `version` → 新 Tag/Release → 等自动同步 PR → 审核合并。**旧 Release 资产不可覆盖**。
 
 **发版前必查：Go sidecar 自报的 `plugin/initialize` version 必须等于 `manifest.version`**——CLI 构建不注入版本（`go build` 只有 `-trimpath`，无 `-ldflags -X`），硬编码 `Version:` 的插件每次只 bump manifest 就会全平台被宿主拒载（v0.1.1 事故）。本仓库已改为启动时读包内 manifest.json（`backend/version.go`），`cd dbx-plugin-activemq/backend && go test ./...` 守护。
@@ -143,6 +145,7 @@ dbx-plugin package .
 | Release 后没有任何打包动作 | 发布 workflow 写在子目录 `.github/` 里——GitHub 只认仓库根 `.github/workflows/`；且 monorepo 需传 `working-directory` |
 | 本地 `dbx-plugin package` 报 `program not found`（Go） | 本机没装 Go；打包由 CI 完成，本地不装也能发版（见 packaging-publish.md 环境坑表） |
 | `gh push` 被拒 / dbx-store 脚本 `fetch failed` | `gh repo clone` 的 origin 指上游→加 `fork` remote；`raw.githubusercontent.com` DNS 屏蔽→用传输层 wrapper（见 packaging-publish.md） |
+| 候选 PR 信息差/版本对不上 | 正文自造 Summary/Notes 缺披露段，或分支换版本后标题/正文没跟上 → 照商店官方模板 8 段写 + Verification 证据（packaging-publish.md「PR 标题与正文」） |
 
 ## FAQ
 
@@ -159,6 +162,7 @@ dbx-plugin package .
 
 ## 版本历史
 
+- v1.3.0（2026-12）：固化候选 PR 标题/正文规范——手提 PR 必须用 t8y2/dbx-store 官方模板 8 段结构 + Verification 证据段；packaging-publish.md 新增「PR 标题与正文」节（取模板命令、标题惯例、逐段写法、digest 交叉核对技巧），runbook 第 9 步改 `--body-file`；常见错误表补 PR 信息行。反面教训：v0.1.1 自造 Summary/Notes、v0.1.2 分支换版本标题/正文没跟上。
 - v1.2.0（2026-12）：固化 v0.1.1 全平台拒载事故教训——sidecar 自报版本必须等于 manifest.version（CLI 不注入版本）：第 6 步加「发版前必查」、常见错误表补桌面宿主报错文案；packaging-publish.md runbook 补第 0 步、sidecar-rpc.md 补 Go 侧说明。
 - v1.1.0（2026-12）：新增 Monorepo 发布实战——packaging-publish.md 补「Monorepo 多插件仓库布局」「实操发布 runbook」「本机环境坑」三节（workflow 根目录 + working-directory、icon/source 路径、gh 发版命令序列、DNS wrapper、fork remote 等）；SKILL.md 第 6 步与常见错误表同步。基于 ZHJ-FSLife/dbx-plugin 仓库 activemq 插件 v0.1.0 首次发布实测。
 - v1.0.0（2026-02）：初版，基于 dbxio.com/cn/docs/plugin-development 整理。
