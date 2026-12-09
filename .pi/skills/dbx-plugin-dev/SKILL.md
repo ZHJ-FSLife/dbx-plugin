@@ -107,6 +107,12 @@ dbx-plugin package .
 4. 签名 Workflow 回写 `plugins/<plugin-id>.json` + `catalog/index.json` 到同一 PR → 维护者合并
 
 更新版本：递增 `version` → 新 Tag/Release → 等自动同步 PR → 审核合并。**旧 Release 资产不可覆盖**。
+
+**本仓库是 monorepo（一仓多插件、子目录划分），发布必须额外注意**：
+- workflow 放**仓库根** `.github/workflows/`（子目录 `.github/` 不触发），并传 `working-directory: <子目录>`
+- `.dbx-store.json` 的 `icon` 按仓库根拼路径（`<子目录>/assets/...`）；`manifest.source` 带 `/tree/main/<子目录>`
+- 完整命令级 runbook（gh CLI 发版 → 验产物 → 官方脚本生成候选 → fork 提 PR）与本机环境坑见 packaging-publish.md 的「实操发布 runbook」「Monorepo 多插件仓库布局」两节；加第二个插件前先与维护者确认一仓多插件的注册方式
+
 详见 [references/packaging-publish.md](references/packaging-publish.md)。
 
 ## 禁忌（硬规则）
@@ -131,6 +137,9 @@ dbx-plugin package .
 | `Connection is not open` | planApi/schemaMetadataApi/dataApi 只用已打开的连接，DBX 不替插件建连 |
 | 表单放行但宿主拒绝 | `visible_when`/`required_when` 与宿主同一套求值；检查条件字段是否被级联隐藏 |
 | Go 插件二进制帧不工作 | 当前 Go SDK 只支持 JSONL；framed transport 是 Rust SDK 能力 |
+| Release 后没有任何打包动作 | 发布 workflow 写在子目录 `.github/` 里——GitHub 只认仓库根 `.github/workflows/`；且 monorepo 需传 `working-directory` |
+| 本地 `dbx-plugin package` 报 `program not found`（Go） | 本机没装 Go；打包由 CI 完成，本地不装也能发版（见 packaging-publish.md 环境坑表） |
+| `gh push` 被拒 / dbx-store 脚本 `fetch failed` | `gh repo clone` 的 origin 指上游→加 `fork` remote；`raw.githubusercontent.com` DNS 屏蔽→用传输层 wrapper（见 packaging-publish.md） |
 
 ## FAQ
 
@@ -147,4 +156,5 @@ dbx-plugin package .
 
 ## 版本历史
 
+- v1.1.0（2026-12）：新增 Monorepo 发布实战——packaging-publish.md 补「Monorepo 多插件仓库布局」「实操发布 runbook」「本机环境坑」三节（workflow 根目录 + working-directory、icon/source 路径、gh 发版命令序列、DNS wrapper、fork remote 等）；SKILL.md 第 6 步与常见错误表同步。基于 ZHJ-FSLife/dbx-plugin 仓库 activemq 插件 v0.1.0 首次发布实测。
 - v1.0.0（2026-02）：初版，基于 dbxio.com/cn/docs/plugin-development 整理。

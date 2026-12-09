@@ -17,6 +17,46 @@
 > **插件上架 PR 提交到 `t8y2/dbx-store`，不是 `t8y2/dbx`。**
 > DBX 官方维护但需独立发布节奏的插件也用独立源码仓库；只有与 Host 强耦合的最小示例、SDK 验证项目或维护者明确同意的组件才放进 t8y2/dbx。
 
+## Monorepo 多插件仓库布局（本仓库实测 2026-12）
+
+官方文档按「一个插件 = 一个仓库」编写；本仓库是**一个仓库管理多个插件、按子目录划分**（当前仅 `dbx-plugin-activemq/`）。已验证的布局规则：
+
+| 项 | 规则 | 违反后果 |
+|----|------|----------|
+| 发布 workflow | 必须在**仓库根** `.github/workflows/`（如 `release-activemq.yml`），子目录里的 `.github/` **完全不触发** | Release 后无任何打包动作 |
+| `working-directory` | 传给官方 reusable workflow（`plugin-release-reusable.yml` 有此输入，默认 `.`），指向插件子目录 | 打包命令在仓库根找不到 manifest，直接失败 |
+| `.dbx-store.json` 的 `icon` | 按**仓库根**拼 raw URL：`<子目录>/assets/plugin.svg`，不是包内相对路径 | 商店图标 404 |
+| `manifest.source` | 指向子目录：`https://github.com/<owner>/<repo>/tree/main/<子目录>` | 商店链接落到仓库根 |
+| `automation/plugin-sources.json` 注册 | `metadataPath` 支持子目录路径（`discover-plugin-releases.mjs` 校验 `^\.?[A-Za-z0-9._/-]+$`，禁 `..`） | 同步读不到商店元数据 |
+| Tag | 单插件期间用 `v0.1.0`（与已注册插件惯例一致）；**第二个插件起必须加前缀区分**（如 `activemq-v0.1.0`），因 tag 是仓库级资源 | 第二个插件 tag 冲突 |
+| 触发条件 | workflow job 加 `if: startsWith(github.event.release.tag_name, 'v')`，避免未来其它 tag 误触发 | 无关 tag 触发打包 |
+
+> **多插件同步的已知限制**：`plugin-sources.json` 按**仓库**注册且 `discover-plugin-releases.mjs` 每仓只取**最新一个**含 `release-candidates.json` 的 Release。两插件交替发版时理论上可能漏同步（sync 是每小时幂等全量跑，通常能兜住）。加第二个插件前，先向 dbx-store 维护者确认 monorepo 多插件的注册方式（是否一仓多条目）。
+
+根 workflow 模板（已验证可跑通 5 平台矩阵）：
+
+```yaml
+name: Release DBX plugin (<插件名>)
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: ${{ startsWith(github.event.release.tag_name, 'v') }}
+    uses: t8y2/dbx/.github/workflows/plugin-release-reusable.yml@plugin-cli-v0.1.11
+    with:
+      release-tag: ${{ github.event.release.tag_name }}
+      working-directory: <插件子目录>
+      package-command: dbx-plugin package .
+      package-path: dist/*.dbxp
+      metadata-path: dist/*.artifact.json
+      plugin-cli-version: 0.1.11
+      go-version: "1.22.x"   # 纯前端插件留空；有 Go Sidecar 才填
+      rust-toolchain: ""      # 有 Rust Sidecar 才填 stable
+```
+
 ## 打包候选包
 
 ```bash
@@ -179,6 +219,127 @@ source .dbx-repository-signing-key.env   # 32 字节 Ed25519 seed，Unix 权限 
 
 - `artifact.json` 的 target/url/sha256/size 绑定确切字节；官方签名后才增加 `signingKeyId`
 - **已发布资产不可覆盖**：任何字节变化都必须递增插件版本并重新审核
+
+## 实操发布 runbook（2026-12 从零验证，可直接复制）
+
+### 前置（换电脑只需做一次）
+
+```powershell
+winget install --id GitHub.cli        # gh CLI
+git config --global user.name/email    # 若新机器未配
+git remote -v                          # 插件仓库需有可 push 的 remote（SSH）
+gh auth login                          # 浏览器 OAuth，选 HTTPS 即可
+npm install -g @dbx-app/plugin-cli@0.1.11   # 版本与 workflow 的 plugin-cli-version 一致
+```
+
+### 每次发版（bump version 后）
+
+```bash
+# 1. 确认改动已提交并推送（Release 从默认分支的 workflow 构建）
+git push origin main
+
+# 2. 打 Release 触发 CI（旧资产不可覆盖，版本号必须递增）
+gh release create vX.Y.Z \
+  --repo <owner>/<repo> \
+  --title "<插件名> vX.Y.Z" \
+  --notes "<发布说明>"
+
+# 3. 等构建（5 平台矩阵约 3-5 分钟）并验证
+gh run list --repo <owner>/<repo> --limit 3
+gh run watch <run-id> --repo <owner>/<repo> --exit-status
+gh release view vX.Y.Z --repo <owner>/<repo> --json assets \
+  --jq '.assets[] | "\(.name)  \(.size)B"'
+# 期望：N 个平台 .dbxp + release-candidates.json
+
+# 4. 核对候选摘要（身份/sha256/size）
+gh release download vX.Y.Z --repo <owner>/<repo> \
+  --pattern release-candidates.json --dir <tmp> --clobber
+node -e "const c=require('<tmp>/release-candidates.json');\
+  console.log(c.plugin.id, c.plugin.version, c.artifacts.length + ' targets')"
+```
+
+### 首次上架：生成候选并提 PR
+
+```bash
+# 5. fork + 克隆 dbx-store（克隆的是上游，origin 指上游！）
+gh repo fork t8y2/dbx-store --clone=false
+gh repo clone t8y2/dbx-store <tmp>/dbx-store -- --depth 1
+cd <tmp>/dbx-store
+
+git remote add fork git@github.com:<你的 fork>.git   # push 到 fork 而非上游
+
+# 6. 用官方脚本生成候选（本机 raw.githubusercontent.com DNS 被屏蔽时，
+#    用下面的传输层 wrapper；否则直接 node scripts/sync-release-candidate.mjs）
+node scripts/sync-release-candidate.mjs \
+  --repository <owner>/<repo> \
+  --tag vX.Y.Z \
+  --release-candidates-url "https://github.com/<owner>/<repo>/releases/download/vX.Y.Z/release-candidates.json" \
+  --metadata-url "https://raw.githubusercontent.com/<owner>/<repo>/vX.Y.Z/<子目录>/.dbx-store.json" \
+  --output candidates/<plugin-id>.json
+
+# 7. 首次上架还需 publishers/<publisher-id>.json
+#    { "id": "<publisher>", "name": "<publisher>", "status": "unverified" }
+#    并在 automation/plugin-sources.json 注册（metadataPath 指子目录 + autoUpdate:true）
+
+# 8. 本地校验（预期唯一报错 = 官方设计的 "awaiting DBX Store signing"）
+node scripts/validate.mjs
+
+# 9. 还原 validate 的副产物（官方同步脚本同样这么处理），只提 3 个文件
+git checkout -- catalog/index.json
+
+git checkout -b add-<plugin-id>-candidate
+git add candidates/<plugin-id>.json publishers/<id>.json automation/plugin-sources.json
+git commit -m "chore(store): add <plugin-id>@<version> candidate"
+git push -u fork <branch>
+gh pr create --repo t8y2/dbx-store --head <你>:<branch> \
+  --title "..." --body "..."
+```
+
+之后：维护者审核 → 签名 workflow 回写 `plugins/`+`catalog/` → 合并上架。fork PR 的 CI 首次可能显示 "no checks reported"（GitHub 对 fork PR 需维护者手动放行），属正常。
+
+**autoUpdate 生效后**，后续版本只需步骤 1-4：同步 workflow 每小时自动开候选 PR，不再手提。
+
+### DNS 屏蔽时的 wrapper（raw.githubusercontent.com 不可解析）
+
+本机（Windows）`raw.githubusercontent.com` DNS 解析失败但 `github.com`/`api.github.com` 正常。此时用传输层 wrapper，**脚本本体零改动**，把 raw URL 映射为本地已推送的工作树文件：
+
+```js
+// run-sync-local.mjs，放在 dbx-store clone 根目录
+import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+const REPO_ROOT = process.cwd();
+const PLUGIN_ROOT = process.env.PLUGIN_ROOT;   // 插件仓库工作树（已 push，与 tag 内容一致）
+const origFetch = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const m = String(input).match(/^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/[^/]+\/(.+)$/);
+  if (m) {
+    return readFile(path.join(PLUGIN_ROOT, decodeURIComponent(m[1]))).then(
+      (b) => new Response(b, { status: 200, headers: { "content-type": "application/json" } }),
+      () => new Response("not found", { status: 404 }));
+  }
+  return origFetch(input, init);
+};
+await import(pathToFileURL(path.join(REPO_ROOT, "scripts", "sync-release-candidate.mjs")).href);
+```
+
+```bash
+PLUGIN_ROOT=<插件仓库路径> node run-sync-local.mjs --repository ... --tag ... \
+  --release-candidates-url ... --metadata-url ... --output candidates/<id>.json
+```
+
+> 前提：`--metadata-url` 指向的文件在本地工作树中存在且与 tag 推送内容一致。
+
+## 本机环境坑（Windows，2026-12 实测）
+
+| 坑 | 现象 | 解法 |
+|----|------|------|
+| `raw.githubusercontent.com` DNS 不通 | `fetch failed / getaddrinfo ENOENT`；`curl` 静默返回空 | 用上面的传输层 wrapper；或改用 `gh api repos/.../contents/...` 取文件 |
+| 本机无 Go 工具链 | 本地 `dbx-plugin package .` 报 `Failed to start Go module setup: program not found` | 正常——打包由 CI 完成（reusable workflow 自带 go-version 输入），本地只做结构/语法验证 |
+| `gh repo clone` 后 origin 指向上游 | push 被拒（无权限） | `git remote add fork git@github.com:<你的 fork>.git` 再 push |
+| Windows Store 版 python 是占位符 | `python`/`python3` 无法执行 | YAML 校验改用 node 结构检查，或装真实 Python |
+| fork PR 无 checks | "no checks reported on the branch" | GitHub 对 fork PR 需维护者首次手动放行，正常等待 |
+| CRLF 警告 | `LF will be replaced by CRLF` | 无害；如需统一在 `.gitattributes` 声明 |
 
 ## 相关资料（官方链接）
 
