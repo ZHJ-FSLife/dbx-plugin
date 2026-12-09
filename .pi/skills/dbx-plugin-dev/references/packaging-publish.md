@@ -134,6 +134,9 @@ dbx-plugin dev --path . --data-dir /tmp/my-plugin-dev
 **首次上架（未登记自动同步时）**：手动 Fork dbx-store，向 main 提一个 PR，包含：
 - `publishers/<publisher-id>.json`（发布者首次需要）
 - `candidates/<plugin-id>.json`
+- `automation/plugin-sources.json` 注册源时**只在数组末尾追加自己的条目**，既有条目字节与顺序零改动——整表重排（如字母序）会与其它候选 PR 频繁冲突（PR #680 审查项：+73/−68 → 重做为 +5/−0）
+
+同时检查**插件仓库根有 `LICENSE` 文件**且与 `.dbx-store.json` 的 `license` 声明一致（缺了会被审查打回；只加 LICENSE 不动包字节，无需重新发版）。
 
 不需要先创建单独 Issue；CI 会在签名前有意保持 `open candidate(s) awaiting DBX Store signing`，签名 Workflow 回写正式目录后才变绿。
 也可提 PR 登记自动同步源（或请维护者登记）；无需在插件仓库加 App 私钥。
@@ -353,6 +356,8 @@ gh api repos/t8y2/dbx-store/contents/.github/PULL_REQUEST_TEMPLATE.md \
 
 **提交前自检**：8 段齐全、全英文、checkbox 已勾、正文不含二进制/密钥/未签名候选 URL、标题不带 `chore(store):`（那是 commit message 格式）。
 
+**审查回应**：维护者评论通常逐项列改动清单——逐条回复 + 证据链接（commit/diff/CI run）；改完分支后用 `gh api repos/t8y2/dbx-store/pulls/<n>/files` 复核 PR diff 仍只含预期文件、行数符合预期（如 plugin-sources 纯插入 +5/−0），确认后再回“可进入 /sign”。
+
 ### DNS 屏蔽时的 wrapper（raw.githubusercontent.com 不可解析）
 
 本机（Windows）`raw.githubusercontent.com` DNS 解析失败但 `github.com`/`api.github.com` 正常。此时用传输层 wrapper，**脚本本体零改动**，把 raw URL 映射为本地已推送的工作树文件：
@@ -394,6 +399,9 @@ PLUGIN_ROOT=<插件仓库路径> node run-sync-local.mjs --repository ... --tag 
 | Windows Store 版 python 是占位符 | `python`/`python3` 无法执行 | YAML 校验改用 node 结构检查，或装真实 Python |
 | fork PR 无 checks | "no checks reported on the branch" | GitHub 对 fork PR 需维护者首次手动放行，正常等待 |
 | CRLF 警告 | `LF will be replaced by CRLF` | 无害；如需统一在 `.gitattributes` 声明 |
+| shallow clone 里 rebase 把整仓当新增 | `git show`/rebase 拿不到 parent，按空树算 diff（269 files +48512） | 先 `git fetch --unshallow origin` 再 rebase |
+| `release-assets.githubusercontent.com` 下载超时/重置 | `gh release download` / `curl` i/o timeout（DNS/网络被提） | 不用下载：`gh api repos/<o>/<r>/releases` 读 asset 自带 `digest`（服务端 sha256）+ size 做交叉核对 |
+| git push SSH 22 被重置、HTTPS 报无凭据 | `Connection reset by ... port 22`；`Invalid username or token` | `gh auth setup-git` 配 credential helper 后走 `git push https://github.com/<o>/<r>.git <branch>` |
 
 ## 相关资料（官方链接）
 
