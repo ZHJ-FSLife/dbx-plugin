@@ -3,7 +3,7 @@
   "description": "Browse, send, move and purge ActiveMQ Classic queues and topics from DBX.",
   "icon": "dbx-plugin-activemq/assets/plugin.svg",
   "license": "Apache-2.0",
-  "releaseNotes": "Initial release: queue/topic lists with statistics, message browse with selector, send, move, purge, single-message delete, destination create/delete, and broker overview.",
+  "releaseNotes": "Sortable queue/topic columns (name, pending, consumers, enqueue, dequeue, memory%); message panel docked at the bottom with an independently scrolling list and a drag-to-resize handle sharing one screen; fixed duplicate destination rows caused by producer/consumer MBeans matching the destination query.",
   "localizations": {
     "zh-CN": {
       "name": "ActiveMQ 控制台",
