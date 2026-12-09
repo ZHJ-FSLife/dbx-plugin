@@ -108,7 +108,6 @@
         height: 320px;
         min-height: 140px;
         max-height: 75vh;
-        resize: vertical;
         overflow: auto;
         border-top: 2px solid var(--color-border, #d4d4d8);
         background: color-mix(in srgb, var(--color-foreground, #18181b) 3%, var(--color-background, #fff));
@@ -601,7 +600,9 @@
             const startH = panel.offsetHeight;
             const move = (ev) => {
               const max = Math.round(window.innerHeight * 0.75);
-              panel.style.height = `${Math.min(Math.max(startH + ev.clientY - startY, 140), max)}px`;
+              // Bottom-docked panel: the grip is its top edge — pulling the
+              // grip up must grow the panel (top edge follows the cursor).
+              panel.style.height = `${Math.min(Math.max(startH - (ev.clientY - startY), 140), max)}px`;
             };
             const up = () => {
               document.removeEventListener("pointermove", move);
