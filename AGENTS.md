@@ -59,6 +59,8 @@ bump manifest.version → commit + push → gh release create vX.Y.Z
 → 维护者审核 + Ed25519 签名 → 合并上架
 ```
 
+- **发版前必查：Go sidecar 自报版本 = manifest.version**——CLI 不注入版本（`go build` 只有 `-trimpath`，无 `-ldflags -X`），硬编码 `Version:` 只 bump manifest 会全平台被拒载（v0.1.1 事故）；本插件 `backend/version.go` 启动时读包内 manifest.json，`cd dbx-plugin-activemq/backend && go test ./...` 守护
+
 - Tag 惯例：单插件期间 `v0.1.0`；**第二个插件起必须加前缀**（如 `activemq-v0.2.0`），tag 是仓库级资源
 - workflow 触发条件 `if: startsWith(tag, 'v')`，加前缀后需同步调整
 - 多插件同步限制：`plugin-sources.json` 按仓库注册、每仓只取最新一个含 `release-candidates.json` 的 Release——加第二个插件前先与 dbx-store 维护者确认注册方式

@@ -108,6 +108,8 @@ dbx-plugin package .
 
 更新版本：递增 `version` → 新 Tag/Release → 等自动同步 PR → 审核合并。**旧 Release 资产不可覆盖**。
 
+**发版前必查：Go sidecar 自报的 `plugin/initialize` version 必须等于 `manifest.version`**——CLI 构建不注入版本（`go build` 只有 `-trimpath`，无 `-ldflags -X`），硬编码 `Version:` 的插件每次只 bump manifest 就会全平台被宿主拒载（v0.1.1 事故）。本仓库已改为启动时读包内 manifest.json（`backend/version.go`），`cd dbx-plugin-activemq/backend && go test ./...` 守护。
+
 **本仓库是 monorepo（一仓多插件、子目录划分），发布必须额外注意**：
 - workflow 放**仓库根** `.github/workflows/`（子目录 `.github/` 不触发），并传 `working-directory: <子目录>`
 - `.dbx-store.json` 的 `icon` 按仓库根拼路径（`<子目录>/assets/...`）；`manifest.source` 带 `/tree/main/<子目录>`
@@ -133,6 +135,7 @@ dbx-plugin package .
 | 安装时因未知权限失败 | 宿主版本旧，把新权限（如 `host.ai`）作为可选能力，用 `capabilities.*` 运行时判断 |
 | CSP 报错、资源 404 | 构建产物缺失、路径不在 `ui.root` 内、或用了绝对路径 `/assets/…`（须相对路径） |
 | `Sidecar identity or protocol does not match manifest` | Sidecar 初始化响应的 id/version 与 manifest 不一致，或协议版本不在双方交集 |
+| 安装后初始化失败 `Plugin 'x' initialization failed: Plugin backend identity 'x/0.1.0' does not match manifest 'x/0.1.1'` | 同上、桌面宿主文案：Go sidecar 硬编码 `Version:` 而发版只 bump manifest（CLI 不注入版本）→ 启动时读包内 manifest.json，见 packaging-publish.md「发版前必查」 |
 | 热重载不生效 | `ui_watch` 未在完整成功构建后单独输出 `DBX_UI_BUILD_SUCCESS` |
 | `Connection is not open` | planApi/schemaMetadataApi/dataApi 只用已打开的连接，DBX 不替插件建连 |
 | 表单放行但宿主拒绝 | `visible_when`/`required_when` 与宿主同一套求值；检查条件字段是否被级联隐藏 |
@@ -156,5 +159,6 @@ dbx-plugin package .
 
 ## 版本历史
 
+- v1.2.0（2026-12）：固化 v0.1.1 全平台拒载事故教训——sidecar 自报版本必须等于 manifest.version（CLI 不注入版本）：第 6 步加「发版前必查」、常见错误表补桌面宿主报错文案；packaging-publish.md runbook 补第 0 步、sidecar-rpc.md 补 Go 侧说明。
 - v1.1.0（2026-12）：新增 Monorepo 发布实战——packaging-publish.md 补「Monorepo 多插件仓库布局」「实操发布 runbook」「本机环境坑」三节（workflow 根目录 + working-directory、icon/source 路径、gh 发版命令序列、DNS wrapper、fork remote 等）；SKILL.md 第 6 步与常见错误表同步。基于 ZHJ-FSLife/dbx-plugin 仓库 activemq 插件 v0.1.0 首次发布实测。
 - v1.0.0（2026-02）：初版，基于 dbxio.com/cn/docs/plugin-development 整理。

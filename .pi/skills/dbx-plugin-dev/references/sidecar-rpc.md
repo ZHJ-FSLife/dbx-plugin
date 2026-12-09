@@ -19,7 +19,7 @@
 ```
 
 - 响应必须用**相同 id**；成功 `result`，失败 JSON-RPC error
-- 初始化响应至少含 `protocolVersion`、`capabilities`、`plugin: { id, version }`；**id 和 version 必须与 Manifest 一致**，协议必须在双方支持范围内，否则报 `Sidecar identity or protocol does not match manifest`
+- 初始化响应至少含 `protocolVersion`、`capabilities`、`plugin: { id, version }`；**id 和 version 必须与 Manifest 一致**，协议必须在双方支持范围内，否则报 `Sidecar identity or protocol does not match manifest`（DBX 桌面宿主的对应报错是 `Plugin 'x' initialization failed: Plugin backend identity 'x/v' does not match manifest 'x/v'`）。**Go 侧注意**：CLI 的 `go build` 只有 `-trimpath`，不注入版本（Rust 侧可用 `env!("CARGO_PKG_VERSION")`），硬编码 `Metadata.Version` 会在 bump manifest 后被拒载——启动时读包内 manifest.json（本仓库 `backend/version.go`，单测守护）
 - 初始化 `capabilities` 描述后端能力，≠ Manifest 的 Host 权限列表
 
 ### Sidecar 约束

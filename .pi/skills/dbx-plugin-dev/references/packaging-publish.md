@@ -235,6 +235,13 @@ npm install -g @dbx-app/plugin-cli@0.1.11   # 版本与 workflow 的 plugin-cli-
 ### 每次发版（bump version 后）
 
 ```bash
+# 0. 发版前必查：sidecar 自报版本 == manifest.version
+#    CLI 的 Go 构建只有 `go build -trimpath -o`，不注入版本（无 -ldflags -X）；
+#    硬编码 Version 的插件每次 bump manifest 都会全平台被拒载（v0.1.1 事故，
+#    宿主报错 "Plugin backend identity ... does not match manifest ..."）。
+#    本插件 backend/version.go 启动时读包内 manifest.json，单测守护：
+    cd dbx-plugin-activemq/backend && go test ./...
+
 # 1. 确认改动已提交并推送（Release 从默认分支的 workflow 构建）
 git push origin main
 
