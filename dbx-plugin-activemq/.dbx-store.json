@@ -1,7 +1,7 @@
 {
   "name": "ActiveMQ Console",
   "description": "Browse, send, move and purge ActiveMQ Classic queues and topics from DBX.",
-  "icon": "assets/plugin.svg",
+  "icon": "dbx-plugin-activemq/assets/plugin.svg",
   "license": "Apache-2.0",
   "releaseNotes": "Initial release: queue/topic lists with statistics, message browse with selector, send, move, purge, single-message delete, destination create/delete, and broker overview.",
   "localizations": {

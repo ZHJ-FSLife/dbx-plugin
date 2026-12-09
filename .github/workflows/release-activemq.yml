@@ -1,4 +1,4 @@
-name: Release DBX plugin
+name: Release DBX plugin (ActiveMQ)
 
 on:
   release:
@@ -9,9 +9,11 @@ permissions:
 
 jobs:
   release:
+    if: ${{ startsWith(github.event.release.tag_name, 'v') }}
     uses: t8y2/dbx/.github/workflows/plugin-release-reusable.yml@plugin-cli-v0.1.11
     with:
       release-tag: ${{ github.event.release.tag_name }}
+      working-directory: dbx-plugin-activemq
       package-command: dbx-plugin package .
       package-path: dist/*.dbxp
       metadata-path: dist/*.artifact.json
