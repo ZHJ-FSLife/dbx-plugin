@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "com.zhjfs.activemq",
   "name": "ActiveMQ Console",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "zhjfs",
   "description": "Browse, send and manage ActiveMQ Classic queues and topics from DBX.",
   "icon": "assets/plugin.svg",

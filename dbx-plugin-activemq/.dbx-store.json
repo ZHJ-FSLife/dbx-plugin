@@ -3,7 +3,7 @@
   "description": "Browse, send, move and purge ActiveMQ Classic queues and topics from DBX.",
   "icon": "dbx-plugin-activemq/assets/plugin.svg",
   "license": "Apache-2.0",
-  "releaseNotes": "Sortable queue/topic columns (name, pending, consumers, enqueue, dequeue, memory%); message panel docked at the bottom with an independently scrolling list and a drag-to-resize handle sharing one screen; fixed duplicate destination rows caused by producer/consumer MBeans matching the destination query.",
+  "releaseNotes": "Fixed plugin failing to initialize on 0.1.1 (backend identity version was hardcoded and no longer matched the manifest; the sidecar now reads its version from the packaged manifest.json). Added linux-arm64 support to the local packaging script.",
   "localizations": {
     "zh-CN": {
       "name": "ActiveMQ 控制台",
