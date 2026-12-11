@@ -1,0 +1,46 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/main/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "com.zhjfs.apiload",
+  "name": "API Load Test",
+  "version": "0.1.0",
+  "publisher": "zhjfs",
+  "description": "Paste a curl command and stress-test the HTTP API: virtual users, load profiles, live metrics and pass/fail thresholds.",
+  "icon": "assets/plugin.svg",
+  "source": "https://github.com/ZHJ-FSLife/dbx-plugin/tree/main/dbx-plugin-apiload",
+  "permissions": ["host.events", "host.storage"],
+  "engines": {
+    "dbx": ">=0.5.68",
+    "host_api": "1"
+  },
+  "entrypoints": {
+    "backend": {
+      "executable": "bin/dbx-plugin-apiload"
+    },
+    "ui": {
+      "root": "ui",
+      "entry": "ui/index.html"
+    }
+  },
+  "contributions": [
+    {
+      "type": "workbench",
+      "id": "com.zhjfs.apiload.workbench",
+      "label": "API Load Test",
+      "description": "Paste a curl command, pick a load profile and watch live metrics.",
+      "icon": "assets/plugin.svg"
+    }
+  ],
+  "localizations": {
+    "zh-CN": {
+      "name": "API 压测",
+      "description": "粘贴 curl 命令即可对接口做压力测试：虚拟用户、负载曲线、实时指标与阈值判定。",
+      "contributions": {
+        "com.zhjfs.apiload.workbench": {
+          "label": "API 压测",
+          "description": "粘贴 curl 命令，选择负载曲线，实时观察压测指标。"
+        }
+      }
+    }
+  }
+}

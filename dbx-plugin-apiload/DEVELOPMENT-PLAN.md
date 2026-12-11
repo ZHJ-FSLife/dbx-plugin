@@ -28,7 +28,7 @@
 | curl 解析 | 前端 JS | 粘贴即解析零往返；sidecar 只收结构化 JSON |
 | 负载引擎 | Go sidecar | k6/vegeta/hey 全是 Go；无 CORS/同源限制（native 进程不受浏览器约束） |
 | 指标管道 | sidecar → `host.events` → `onHostEvent`，1Hz 聚合 | 事件 API 已核实；逐请求推送会打爆 UI |
-| 图表 | uPlot 打包进 `ui/` | 沙箱 CSP 禁 CDN（skill 硬规则 5） |
+| 图表 | 手写 canvas（零依赖单文件） | 沙箱 CSP 禁 CDN（skill 硬规则 5） |
 | 历史 | `host.storage`（+ `capabilities.storage` 双探测），只存 run 摘要 | 单值 256KiB / 整库 1MiB 限额 |
 | 容量预期 | 单机 1–3 万 RPS，UI 文案明示"非 wrk 级吞吐" | Postman 旧引擎才 500 VU，大众标准够用 |
 
@@ -41,7 +41,7 @@
 [Go sidecar] VU worker 池 + 4 曲线调度 + keep-alive 连接池
   │  内存直方图/错误分类聚合
   ▼ host.events: kind="apiload.tick"，1Hz payload
-[UI] onHostEvent → uPlot 实时曲线（RPS / p95 / 错误率）
+[UI] onEvent(m) → 手写 canvas 实时曲线（RPS / p95 / 错误率）
   ▼ 结束事件
 [UI] 结果页：结论卡片(阈值判定) + 直方图 + 错误分类 → storage 存摘要 → 基线对比
 ```
@@ -91,7 +91,7 @@
 | **M0 前置** | 问维护者 monorepo 一仓多插件注册方式；workflow 加 `apiload-v*` tag 前缀与 `startsWith` 条件 | 维护者答复留档 | 0.5d |
 | **M1 引擎** | Go sidecar：RPC、VU 调度、4 曲线、keep-alive 池、直方图、错误分类、stop | `go test`：4 曲线形状正确、直方图分位数误差 <5%、stop 后无泄漏 goroutine | 7–10d |
 | **M2 UI 输入** | curl 解析器（`-X/-d/-H/-u/-k`、URL、引号转义）、场景表单、确认弹窗、start/stop | 贴 10 条真实 curl 全部解析正确；确认弹窗含目标+预估请求数+勾选 | 3–4d |
-| **M3 实时+结果** | 1Hz 事件→uPlot 曲线；结果卡片/直方图/错误分类；阈值判定；storage 历史+基线 | 断网/中途 stop 曲线不留残影；20 条历史裁剪正确；p95 对拍 `go test` 数据一致 | 5–6d |
+| **M3 实时+结果** | 1Hz 事件→canvas 曲线；结果卡片/直方图/错误分类；阈值判定；storage 历史+基线 | 断网/中途 stop 曲线不留残影；20 条历史裁剪正确；p95 对拍 `go test` 数据一致 | 5–6d |
 | **M4 审查包** | 护栏终检 + 8 段披露预写 + `.dbx-store.json` + icon + README | 见第六节清单全绿 | 2d |
 | **M5 发版** | sidecar 版本读 manifest（`version.go` 模式 + 单测）、CI workflow、打包、Release、商店 PR | `go test ./...` 过；5 平台构建绿；商店 PR 按官方模板 8 段 | 3–4d |
 

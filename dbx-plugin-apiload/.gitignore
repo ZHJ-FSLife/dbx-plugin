@@ -1,0 +1,12 @@
+/dist/
+/.dbx-dev/
+.dbx-repository-signing-key.env
+.DS_Store
+*.log
+# The release workflow uploads this file with the candidates; a committed copy
+# goes stale and ends up submitting the wrong pins.
+/release-candidates.json
+
+# 本机 go.work：引用 CLI 自带 SDK 的绝对路径，不进 Git（重新生成见 AGENTS.md）
+/go.work
+/go.work.sum

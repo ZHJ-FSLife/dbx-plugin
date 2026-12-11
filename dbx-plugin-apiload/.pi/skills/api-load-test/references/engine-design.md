@@ -13,7 +13,7 @@
 [Go sidecar] VU worker 池 + 4 曲线调度 + keep-alive 连接池
   │  内存直方图 + 错误分类聚合（绝不逐请求上报）
   ▼ host.events: kind="apiload.tick"，1Hz
-[UI] onHostEvent → uPlot 实时曲线（RPS / p95 / 错误率）
+[UI] onEvent(m) → 手写 canvas 实时曲线（RPS / p95 / 错误率）
   ▼ kind="apiload.finished"（附完整 summary）
 [UI] 结果页（卡片/直方图/错误分类）→ host.storage 存摘要 → 基线对比
 ```
@@ -21,7 +21,8 @@
 分层红线：
 - **UI 零出站**（M001）：iframe 不 `fetch` 任何目标地址
 - **sidecar stdout 纯 JSONL**：日志一律 stderr（dbx-plugin-dev 硬规则 8）
-- **事件退订**：组件销毁调用 `onHostEvent` 返回的取消订阅函数（host-api.md 惯例）
+- **事件退订**：组件销毁调用 `onEvent` 返回的取消订阅函数（host-api.md 惯例）；
+  注意 `onEvent` 也会收到 env 消息，按 `m.method === "apiload.tick"` 过滤
 
 ## 2. RPC 与事件契约（草案，M1 定稿）
 
@@ -41,7 +42,7 @@
   "vu": 100,
   "durationSec": 60,
   "profile": "ramp-up",               // fixed | ramp-up | spike | peak
-  "profileParams": { "baseVU": 10, "peakVU": 100, "segments": [10, 40, 10] },
+  "profileParams": { "baseVU": 10, "segments": [10, 40, 10] },  // vu 即峰值，无 peakVU 字段
   "thresholds": { "p95Ms": 200, "errorRatePct": 1 }
 }
 ```
@@ -76,10 +77,10 @@ UI 收到后渲染结果页并写 storage。
 
 | 曲线 | VU(t) 形状 | segments 语义 |
 |------|-----------|---------------|
-| `fixed` | 恒定 = peakVU | 无 |
-| `ramp-up` | base → peak 线性爬坡，末段保持 | `[爬坡时长, 保持时长]` |
-| `spike` | base →（短爬坡）peak →（短保持）→ base | `[爬坡, 峰值, 回落]` |
-| `peak` | base → peak → 保持 → base（梯形） | `[爬坡, 峰值保持, 回落]`，base 可 >0 |
+| `fixed` | 恒定 = vu | 无 |
+| `ramp-up` | base → vu 线性爬坡，末段保持 | `[爬坡时长, 保持时长]`（空 = 全程爬坡） |
+| `spike` | base →（短爬坡）vu →（短保持）→ base，之后保持 base | `[爬坡, 峰值, 回落]`（默认 ≈ `[dur/10, dur/20, dur/10]`） |
+| `peak` | base → vu → 保持 → base（梯形，铺满全程） | `[爬坡, 峰值保持, 回落]`（默认 ≈ 四分法 `[dur/4, dur/2, dur/4]`） |
 
 实现要点（`惯例`）：
 - 控制循环 ticker（如 200ms）算出目标 VU 数，worker 池按需增减（只增不减再优雅回收空闲 worker）
@@ -137,9 +138,11 @@ UI 收到后渲染结果页并写 storage。
 
 ## 8. 容量与版本
 
-- **⚠️估算 1–3 万 RPS**（单机 Go、keep-alive、无逐请求序列化）——M1 验收必须实测：
-  本机回环 + 本地 mock 目标，记录 实际 RPS/CPU/GOMAXPROCS，回写本表升档；
-  **升档前任何文档/PR/商店描述禁止出现具体 RPS 数字**（M006）
+- **实测（2026-12-12，Windows x64 + Go 1.23，`TestCapacitySmoke`）**：VU=200、3s、1KiB 响应、
+  回环目标 → **平均 88,384 RPS**（266,669 请求，p50=1.5ms、p95=5.9ms、0 错误）。
+  引擎上限远高于实际场景需要——真实目标受网络延迟约束（RPS ≈ VU/延迟，如 100 VU×50ms ≈ 2,000 RPS），
+  引擎不会成为瓶颈；引用数字必须注明"本机回环实测"，跨机/公网会低得多。
+  - 原 ⚠️ 估算 1–3 万 RPS：**升档为实测**（回环上界）；测试是测量非门槛，`-short` 跳过
 - 事件带宽：1Hz × ~300B ≈ 可忽略；若 P1 加直方图预览可 2Hz 封顶
 - Sidecar 版本：复用 Activemq `backend/version.go` 模式（启动读包内 manifest.json）+ 单测守护，
   避免 v0.1.1 拒载事故重演（dbx-plugin-dev skill「发版前必查」）
@@ -149,3 +152,6 @@ UI 收到后渲染结果页并写 storage。
 
 - v0.1.0（2026-12）：初版。架构分层红线、RPC/事件契约草案、4 曲线定义、直方图分桶与
   HTTP 调优惯例、curl 解析支持矩阵、storage schema、⚠️容量估算（待 M1 实测）。
+- v0.1.1（2026-12-12）：M1 实现后修正——事件 API 改 `onEvent`（原 onHostEvent 为宿主观测
+  总线，误用）；profileParams 移除 peakVU（vu 即峰值）；spike/peak 默认分段定稿；
+  容量升档：回环实测 88,384 RPS（TestCapacitySmoke）。

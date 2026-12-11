@@ -34,7 +34,7 @@ when_to_use: |
 |---|---|
 | 对标 Postman Performance 的收敛子集，不是 k6/JMeter | 复杂度天花板已定：VU 模型 + 4 曲线 + 门禁，专业档功能全部出局 |
 | 压测流量 100% 走 Go sidecar | native 进程无 CORS/同源/CSP 约束——这是"贴 curl 就能压"成立的前提；UI 直连必死三连（CORS 预检/opaque origin/connect-src） |
-| 指标 1Hz 聚合经 `host.events` 推 UI | 逐请求事件会打爆渲染；事件 API = `window.dbxPlugin.onHostEvent`，组件销毁须退订 |
+| 指标 1Hz 聚合经 `host.events` 推 UI | 逐请求事件会打爆渲染；事件 API = `window.dbxPlugin.onEvent`（后端 `Emitter.Event` → 因 `host.events` 权限转发），组件销毁须退订 |
 | 单机容量 ⚠️估算 1–3 万 RPS | **未实测，禁止当已知数字对外用**（M1 验收实测升档）；Postman 旧引擎才 ~500 VU，大众标准不高 |
 | 商店无品类门槛，但按 #680 同款安全面严审 | 护栏（量化二次确认/零默认目标/如实披露）是可修复检查项，缺了才构成拒绝风险 |
 
@@ -46,7 +46,7 @@ when_to_use: |
 | 负载模型 | 仅 VU 数 + 时长 + 4 曲线（fixed/ramp-up/spike/peak）；**不做** RPS 目标模型 |
 | curl 解析 | 前端 JS；sidecar 只收结构化 JSON |
 | 执行位置 | 仅本地（sidecar 即负载源）；**不做**云/分布式 |
-| 图表 | uPlot 打包进 `ui/`（沙箱 CSP 禁 CDN） |
+| 图表 | 手写 canvas（零依赖单文件，对齐 activemq 模式）；沙箱 CSP 禁 CDN，不引第三方图表库 |
 | 历史 | `host.storage` 只存 run 摘要，保留最近 20 条 |
 | 权限 | `host.events` + `host.storage`（最小化，对照 manifest.md 核实后定稿） |
 | 命名 | id `com.zhjfs.apiload`（永不可改）；展示名 `API Load Test` / `API 压测`（可改） |
@@ -119,3 +119,6 @@ when_to_use: |
 - v0.1.0（2026-12）：初版。以 Postman Performance 官方文档为需求基线建立 7 板块功能矩阵；
   固化用户已定决策（纯 workbench/VU 模型/无 MCP/本地执行）、5 层结果设计、审查护栏清单
   与 6 条 NEVER 台账；容量 1–3 万 RPS 标 ⚠️ 待 M1 实测。
+- v0.1.1（2026-12-12）：M1 实现后契约修正——事件 API 实为 `onEvent`（`onHostEvent` 是宿主
+  观测总线，混淆）；图表改手写 canvas（零依赖，弃 uPlot 决策）；profileParams 移除 peakVU
+  （vu 即峰值）。

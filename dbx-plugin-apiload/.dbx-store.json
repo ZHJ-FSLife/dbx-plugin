@@ -1,0 +1,13 @@
+{
+  "name": "API Load Test",
+  "description": "Paste a curl command and stress-test the HTTP API: virtual users, load profiles, live metrics and pass/fail thresholds.",
+  "icon": "dbx-plugin-apiload/assets/plugin.svg",
+  "license": "Apache-2.0",
+  "releaseNotes": "Initial release: paste a curl command, run a VU-based load test with fixed/ramp-up/spike/peak profiles, watch live RPS/p95/error-rate curves and get a pass/fail verdict against your thresholds.",
+  "localizations": {
+    "zh-CN": {
+      "name": "API 压测",
+      "description": "粘贴 curl 命令即可对接口做压力测试：虚拟用户、负载曲线、实时指标与阈值判定。"
+    }
+  }
+}

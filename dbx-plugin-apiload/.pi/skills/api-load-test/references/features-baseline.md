@@ -37,7 +37,7 @@
 
 | # | 功能 | Postman 行为（证据） | DBX 插件映射 | 优先级 |
 |---|------|---------------------|--------------|--------|
-| D1 | 实时吞吐/响应时间/错误 | Summary 标签页实时刷新（[指标文档](https://learning.postman.com/docs/tests-and-scripts/performance-testing/performance-test-metrics)） | sidecar 1Hz → `apiload.tick` → uPlot：RPS、p95、错误率三线 | P0 |
+| D1 | 实时吞吐/响应时间/错误 | Summary 标签页实时刷新（[指标文档](https://learning.postman.com/docs/tests-and-scripts/performance-testing/performance-test-metrics)） | sidecar 1Hz → `apiload.tick` → 手写 canvas：RPS、p95、错误率三线 | P0 |
 | D2 | 失败断言计数 | `pm.test()` 在压测下执行 | **不做**脚本断言；错误率即信号 | 不做 |
 
 ## 板块 E：结果与报告（跑完）
@@ -82,7 +82,7 @@
 | M004 | v1 塞进 RPS 模型/分布式/MCP/HAR | 工期与审查面双爆 | 记"明确不做"，P2 再议 |
 | M005 | `-u` 密码进 storage/日志 | 泄密（审查项） | 仅内存 |
 | M006 | 宣传 ⚠️ 估算 RPS 数字 | 实测打脸 | M1 实测升档后引用 |
-| M007 | 图表引 CDN | 沙箱 CSP 拒载（skill 硬规则 5） | uPlot 打包进 `ui/` |
+| M007 | 图表引 CDN | 沙箱 CSP 拒载（skill 硬规则 5） | 手写 canvas 或本地打包，绝不引 CDN |
 
 ## 版本历史
 
