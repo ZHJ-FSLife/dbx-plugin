@@ -2,7 +2,8 @@
 
 > 定位：DBX 插件版轻量接口压测——**粘贴 curl → 选负载 → 看实时曲线和结论**。
 > 复杂度对标 Postman 内置性能测试（VU 模型 + 负载曲线 + 门禁），不碰专业档全家桶。
-> 依据：`docs/loadtest-plugin-eval.md` 同期评估结论 + `.pi/skills/dbx-plugin-dev/` 全部规范。
+> 依据：本插件 skill（[.pi/skills/api-load-test/](.pi/skills/api-load-test/SKILL.md)——Postman 需求基线、
+> 引擎契约与审查护栏）+ 仓库根 `.pi/skills/dbx-plugin-dev/` 全部规范。
 
 ## 一、v1 范围（做/不做）
 
