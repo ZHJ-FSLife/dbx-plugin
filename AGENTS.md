@@ -49,6 +49,12 @@ gh release download vX.Y.Z --pattern release-candidates.json --dir <tmp> --clobb
 6. **发布/上架走 skill**：`.pi/skills/dbx-plugin-dev/references/packaging-publish.md` 有完整 runbook，不要凭记忆拼流程
 7. **对外/不可逆动作先列清单等确认**（创建 Release、向 t8y2/dbx-store 提 PR）
 
+## 分支流程（2026-12 起，用户定的规矩）
+
+1. **新开发（新插件、新功能）不直接提交 main**：先开 `feat/<名称>` 分支（如 `feat/apiload`），在分支上开发、提交
+2. 经**用户确认没问题**后才合回 main（merge 或 ff），之后才能继续发版流程
+3. main 只接受：已确认的 feat 合并、已确认的文档/skill 维护提交、发版提交（`chore: release …`）
+
 ## 发布流程速查
 
 ```
