@@ -1,56 +1,975 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>API Load Test</title>
     <style>
-      :root { color-scheme: light dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+      :root { color-scheme: light dark; }
       * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px; background: radial-gradient(circle at top left, rgba(109,93,252,.2), transparent 40%), Canvas; color: CanvasText; }
-      main { width: min(680px, 100%); padding: 32px; border: 1px solid color-mix(in srgb, CanvasText 16%, transparent); border-radius: 20px; background: color-mix(in srgb, Canvas 92%, transparent); box-shadow: 0 24px 80px rgba(0,0,0,.12); }
-      .eyebrow { color: #6d5dfc; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-      h1 { margin: 10px 0; font-size: clamp(28px, 5vw, 46px); }
-      p { line-height: 1.65; opacity: .74; }
-      button { margin-top: 20px; border: 0; border-radius: 12px; padding: 12px 18px; background: #6d5dfc; color: white; font: inherit; font-weight: 650; cursor: pointer; }
-      button:disabled { opacity: .55; cursor: wait; }
-      pre { margin-top: 20px; min-height: 92px; overflow: auto; padding: 16px; border-radius: 12px; background: color-mix(in srgb, CanvasText 7%, transparent); }
+      body {
+        margin: 0;
+        font-family: var(--font-sans, Inter, ui-sans-serif, system-ui, sans-serif);
+        font-size: 13px;
+        background: var(--color-background, #fff);
+        color: var(--color-foreground, #18181b);
+        line-height: 1.5;
+      }
+      header {
+        display: flex; align-items: center; gap: 10px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--color-border, #e4e4e7);
+        background: var(--color-sidebar-background, var(--color-background, #fafafa));
+        position: sticky; top: 0; z-index: 5;
+      }
+      header .brand { font-weight: 700; font-size: 14px; }
+      header .status {
+        margin-left: auto; font-size: 12px; opacity: .75;
+        font-variant-numeric: tabular-nums;
+      }
+      header .status.running { color: #2563eb; opacity: 1; font-weight: 600; }
+      main { max-width: 980px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+      section {
+        border: 1px solid var(--color-border, #e4e4e7);
+        border-radius: 10px;
+        padding: 14px;
+        background: var(--color-surface, var(--color-background, #fff));
+      }
+      h2 { margin: 0 0 10px; font-size: 13px; font-weight: 700; opacity: .85; }
+      h2 .step {
+        display: inline-grid; place-items: center;
+        width: 18px; height: 18px; margin-right: 6px;
+        border-radius: 50%; background: var(--color-primary, #2563eb); color: #fff;
+        font-size: 11px;
+      }
+      textarea, input, select {
+        font: inherit; color: inherit;
+        background: var(--color-input-background, var(--color-background, #fff));
+        border: 1px solid var(--color-border, #d4d4d8);
+        border-radius: 6px; padding: 6px 8px;
+      }
+      textarea:focus, input:focus, select:focus { outline: 2px solid var(--color-primary, #2563eb); outline-offset: -1px; }
+      textarea#curl { width: 100%; min-height: 76px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+      button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--color-border, #d4d4d8); background: var(--color-input-background, #fafafa); color: inherit; padding: 6px 12px; }
+      button.primary { background: var(--color-primary, #2563eb); border-color: transparent; color: #fff; font-weight: 600; }
+      button.danger { background: #dc2626; border-color: transparent; color: #fff; font-weight: 600; }
+      button:disabled { opacity: .5; cursor: not-allowed; }
+      .error { color: #dc2626; font-size: 12px; margin-top: 6px; white-space: pre-wrap; }
+      .hint { font-size: 12px; opacity: .6; margin-top: 4px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        border: 1px solid var(--color-border, #d4d4d8); border-radius: 999px;
+        padding: 2px 8px; font-size: 12px; background: var(--color-input-background, #f4f4f5);
+      }
+      .chip .method { font-weight: 700; color: #2563eb; }
+      .chip .path { font-family: ui-monospace, Consolas, monospace; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chip button { border: 0; background: transparent; padding: 0 2px; font-size: 13px; opacity: .6; }
+      .grid { display: grid; gap: 10px; }
+      .grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .field label { display: block; font-size: 12px; opacity: .7; margin-bottom: 3px; }
+      .field input, .field select { width: 100%; }
+      .actions { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+      .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .chart { border: 1px solid var(--color-border, #e4e4e7); border-radius: 8px; padding: 6px; }
+      .chart .title { font-size: 11px; opacity: .7; display: flex; justify-content: space-between; }
+      .chart .title b { font-size: 13px; font-variant-numeric: tabular-nums; }
+      .chart canvas { width: 100%; height: 110px; display: block; }
+      .verdict { border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; font-weight: 700; font-size: 15px; }
+      .verdict.pass { background: rgba(22, 163, 74, .12); color: #16a34a; border: 1px solid rgba(22, 163, 74, .4); }
+      .verdict.fail { background: rgba(220, 38, 38, .12); color: #dc2626; border: 1px solid rgba(220, 38, 38, .4); }
+      .verdict .why { display: block; font-size: 12px; font-weight: 500; margin-top: 4px; }
+      .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+      .stat { border: 1px solid var(--color-border, #e4e4e7); border-radius: 8px; padding: 6px 8px; }
+      .stat .k { font-size: 11px; opacity: .6; }
+      .stat .v { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      table { border-collapse: collapse; width: 100%; font-size: 12px; }
+      th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--color-border, #ececef); }
+      th { opacity: .6; font-weight: 600; }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      .bars { display: flex; flex-direction: column; gap: 4px; }
+      .bar-row { display: grid; grid-template-columns: 70px 1fr 60px; gap: 8px; align-items: center; font-size: 12px; }
+      .bar-track { background: var(--color-border, #e4e4e7); border-radius: 4px; height: 10px; overflow: hidden; }
+      .bar-fill { height: 100%; background: #dc2626; }
+      .sub-title { font-size: 12px; font-weight: 700; opacity: .75; margin: 12px 0 6px; }
+      .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; word-break: break-all; }
+      #histogram { width: 100%; height: 160px; display: block; }
+      .baseline { font-size: 12px; margin-top: 8px; opacity: .8; }
+      .baseline .up { color: #dc2626; } .baseline .down { color: #16a34a; }
+      /* confirm modal */
+      #overlay {
+        position: fixed; inset: 0; background: rgba(0,0,0,.45);
+        display: grid; place-items: center; z-index: 50;
+      }
+      #overlay[hidden] { display: none; }
+      #confirm {
+        width: min(520px, 92vw); background: var(--color-background, #fff);
+        border-radius: 12px; padding: 18px; border: 1px solid var(--color-border, #d4d4d8);
+        box-shadow: 0 24px 80px rgba(0,0,0,.25);
+      }
+      #confirm h3 { margin: 0 0 8px; font-size: 15px; }
+      #confirm ul { margin: 6px 0; padding-left: 18px; }
+      #confirm .targets { max-height: 120px; overflow: auto; }
+      #confirm .warn { color: #d97706; font-size: 12px; margin: 6px 0; }
+      #confirm .impact {
+        background: var(--color-input-background, #f4f4f5); border-radius: 8px;
+        padding: 8px 10px; font-size: 12px; margin: 8px 0; font-variant-numeric: tabular-nums;
+      }
+      #confirm label.consent { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 10px 0; }
+      #confirm .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+      @media (max-width: 760px) {
+        .grid.cols-5, .grid.cols-3, .charts, .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
     </style>
   </head>
   <body>
+    <header>
+      <span class="brand" data-i18n="brand">API 压测</span>
+      <span class="status" id="statusLine" data-i18n="idle">空闲</span>
+    </header>
     <main>
-      <div class="eyebrow" id="eyebrow">DBX plugin workbench</div>
-      <h1>API Load Test</h1>
-      <p id="description">This sandboxed page talks to the Go sidecar only through the DBX Host Bridge.</p>
-      <button id="ping" type="button">Invoke sidecar</button>
-      <pre id="result">Waiting for DBX plugin host…</pre>
+      <section id="secScenario">
+        <h2><span class="step">1</span><span data-i18n="secScenario">场景 · 粘贴 curl 命令</span></h2>
+        <textarea id="curl" spellcheck="false" placeholder="curl 'https://api.example.com/orders' -H 'Content-Type: application/json' -d '{&quot;sku&quot;:&quot;A1&quot;}'"></textarea>
+        <div class="error" id="parseError" hidden></div>
+        <div class="actions" style="margin-top:8px">
+          <button id="parseBtn" data-i18n="parse">解析</button>
+          <span class="hint" data-i18n="parseHint">支持 -X / -d / -H / -u / -k / -b / --url；多条 curl 按顺序组成场景</span>
+        </div>
+        <div class="chips" id="chips"></div>
+      </section>
+
+      <section id="secLoad">
+        <h2><span class="step">2</span><span data-i18n="secLoad">负载与阈值</span></h2>
+        <div class="grid cols-5">
+          <div class="field"><label data-i18n="fVU">虚拟用户 (VU)</label><input id="vu" type="number" min="1" max="10000" value="20" /></div>
+          <div class="field"><label data-i18n="fDur">时长（秒）</label><input id="duration" type="number" min="1" max="3600" value="60" /></div>
+          <div class="field"><label data-i18n="fProfile">负载曲线</label>
+            <select id="profile">
+              <option value="fixed">fixed · 恒定</option>
+              <option value="ramp-up">ramp-up · 爬坡</option>
+              <option value="spike">spike · 尖峰</option>
+              <option value="peak">peak · 梯形</option>
+            </select>
+          </div>
+          <div class="field"><label data-i18n="fBase">基线 VU</label><input id="baseVU" type="number" min="0" max="10000" value="0" /></div>
+          <div class="field"><label data-i18n="fSeg">分段（秒，可空）</label><input id="segments" type="text" placeholder="10,40,10" /></div>
+        </div>
+        <div class="grid cols-3" style="margin-top:10px">
+          <div class="field"><label data-i18n="fP95">阈值 p95 ≤ ms（空=不判）</label><input id="p95" type="number" min="1" placeholder="200" /></div>
+          <div class="field"><label data-i18n="fErr">阈值 错误率 ≤ %（空=不判）</label><input id="errRate" type="number" min="0" max="100" step="0.1" placeholder="1" /></div>
+          <div class="field"><label data-i18n="fInsecure">跳过 TLS 校验（-k）</label>
+            <select id="insecure"><option value="false">否</option><option value="true">是（仅对勾选请求）</option></select>
+          </div>
+        </div>
+      </section>
+
+      <section id="secRun">
+        <h2><span class="step">3</span><span data-i18n="secRun">运行</span></h2>
+        <div class="actions">
+          <button class="primary" id="startBtn" data-i18n="start">开始压测</button>
+          <button class="danger" id="stopBtn" hidden data-i18n="stop">停止</button>
+          <span class="hint" id="runHint" data-i18n="runHint">先解析 curl，再开始</span>
+        </div>
+        <div class="charts">
+          <div class="chart"><div class="title"><span data-i18n="cRps">吞吐 RPS</span><b id="vRps">–</b></div><canvas id="chartRps"></canvas></div>
+          <div class="chart"><div class="title"><span data-i18n="cP95">延迟 p95 (ms)</span><b id="vP95">–</b></div><canvas id="chartP95"></canvas></div>
+          <div class="chart"><div class="title"><span data-i18n="cErr">错误率 (%)</span><b id="vErr">–</b></div><canvas id="chartErr"></canvas></div>
+        </div>
+      </section>
+
+      <section id="secResults" hidden>
+        <h2 data-i18n="secResults">结果</h2>
+        <div id="verdict" class="verdict"></div>
+        <div class="stats" id="stats"></div>
+        <div class="sub-title" data-i18n="histTitle">延迟直方图（对数分桶）</div>
+        <canvas id="histogram"></canvas>
+        <div class="sub-title" data-i18n="errTitle">错误分类</div>
+        <div class="bars" id="errBars"></div>
+        <div class="sub-title" data-i18n="statusTitle">状态码分布</div>
+        <div id="statusCounts" class="chips"></div>
+        <div id="topTables" class="grid cols-3" style="margin-top:10px"></div>
+        <div class="baseline" id="baseline" hidden></div>
+      </section>
+
+      <section id="secHistory" hidden>
+        <h2 data-i18n="secHistory">历史（最近 20 次）</h2>
+        <div id="historyBody"></div>
+      </section>
     </main>
+
+    <div id="overlay" hidden>
+      <div id="confirm" role="dialog" aria-modal="true">
+        <h3 data-i18n="cfTitle">确认发起压测？</h3>
+        <div class="impact" id="cfImpact"></div>
+        <div data-i18n="cfTargets">目标：</div>
+        <ul class="targets mono" id="cfTargets"></ul>
+        <div class="warn" id="cfTlsWarn" hidden data-i18n="cfTls">注意：已勾选跳过 TLS 证书校验（-k），流量将明文信任目标证书。</div>
+        <label class="consent"><input type="checkbox" id="cfConsent" />
+          <span data-i18n="cfConsent">我确认对上述目标拥有压测授权，仅测试我有权测试的服务。</span></label>
+        <div class="row">
+          <button id="cfCancel" data-i18n="cancel">取消</button>
+          <button class="danger" id="cfOk" disabled data-i18n="confirmStart">确认并开始</button>
+        </div>
+      </div>
+    </div>
+
     <script>
-      const result = document.querySelector("#result");
-      const button = document.querySelector("#ping");
-      const copy = {
-        en: { eyebrow: "DBX plugin workbench", description: "This sandboxed page talks to the Go sidecar only through the DBX Host Bridge.", button: "Invoke sidecar", ready: "Ready", calling: "Calling sidecar…", error: "Error" },
-        zh: { eyebrow: "DBX 插件工作台", description: "此沙箱页面仅通过 DBX Host Bridge 与 Go Sidecar 通信。", button: "调用 Sidecar", ready: "已就绪", calling: "正在调用 Sidecar…", error: "错误" }
+    (() => {
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const dbx = window.dbxPlugin;
+
+      // ---------- i18n ----------
+      const I18N = {
+        zh: {
+          brand: "API 压测", idle: "空闲", secScenario: "场景 · 粘贴 curl 命令",
+          parse: "解析", parseHint: "支持 -X / -d / -H / -u / -k / -b / --url；多条 curl 按顺序组成场景",
+          secLoad: "负载与阈值", fVU: "虚拟用户 (VU)", fDur: "时长（秒）", fProfile: "负载曲线",
+          fBase: "基线 VU", fSeg: "分段（秒，可空）", fP95: "阈值 p95 ≤ ms（空=不判）",
+          fErr: "阈值 错误率 ≤ %（空=不判）", fInsecure: "跳过 TLS 校验（-k）",
+          secRun: "运行", start: "开始压测", stop: "停止", runHint: "先解析 curl，再开始",
+          cRps: "吞吐 RPS", cP95: "延迟 p95 (ms)", cErr: "错误率 (%)",
+          secResults: "结果", histTitle: "延迟直方图（对数分桶）", errTitle: "错误分类",
+          statusTitle: "状态码分布", secHistory: "历史（最近 20 次）",
+          cfTitle: "确认发起压测？", cfTargets: "目标：", cfTls: "注意：已勾选跳过 TLS 证书校验（-k），流量将明文信任目标证书。",
+          cfConsent: "我确认对上述目标拥有压测授权，仅测试我有权测试的服务。",
+          cancel: "取消", confirmStart: "确认并开始",
+          needParse: "请先解析 curl 命令", noRequests: "场景里没有请求", badForm: "参数不合法：",
+          running: "运行中", pass: "通过", fail: "未达标",
+          stopFirst: "有任务在运行，请先停止", storageOff: "宿主不支持 storage，历史不会保存",
+        },
+        en: {
+          brand: "API Load Test", idle: "Idle", secScenario: "Scenario · paste a curl command",
+          parse: "Parse", parseHint: "Supports -X / -d / -H / -u / -k / -b / --url; multiple curl commands form a sequence",
+          secLoad: "Load & thresholds", fVU: "Virtual users (VU)", fDur: "Duration (s)", fProfile: "Load profile",
+          fBase: "Base VU", fSeg: "Segments (s, optional)", fP95: "Threshold p95 ≤ ms (blank = off)",
+          fErr: "Threshold error rate ≤ % (blank = off)", fInsecure: "Skip TLS verification (-k)",
+          secRun: "Run", start: "Start load test", stop: "Stop", runHint: "Parse a curl command first",
+          cRps: "Throughput RPS", cP95: "Latency p95 (ms)", cErr: "Error rate (%)",
+          secResults: "Results", histTitle: "Latency histogram (log buckets)", errTitle: "Error breakdown",
+          statusTitle: "Status distribution", secHistory: "History (last 20)",
+          cfTitle: "Start load test?", cfTargets: "Targets:", cfTls: "Warning: TLS verification is disabled (-k) for the selected requests.",
+          cfConsent: "I have authorization to load-test these targets and only test services I own.",
+          cancel: "Cancel", confirmStart: "Start",
+          needParse: "Parse a curl command first", noRequests: "No requests in scenario", badForm: "Invalid parameters: ",
+          running: "Running", pass: "Pass", fail: "Fail",
+          stopFirst: "A run is in progress; stop it first", storageOff: "Host does not support storage; history will not persist",
+        },
       };
-      let text = copy.en;
-      window.dbxPlugin.ready.then(() => {
-        text = window.dbxPlugin.locale.toLowerCase().startsWith("zh") ? copy.zh : copy.en;
-        document.querySelector("#eyebrow").textContent = text.eyebrow;
-        document.querySelector("#description").textContent = text.description;
-        button.textContent = text.button;
-        result.textContent = text.ready;
-      });
-      button.addEventListener("click", async () => {
-        button.disabled = true;
-        result.textContent = text.calling;
+      const lang = (dbx && dbx.locale || navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+      const t = (key) => (I18N[lang][key] ?? I18N.zh[key] ?? key);
+      document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+
+      // ---------- state ----------
+      let requests = [];          // parsed scenario
+      let running = false;
+      let pendingStart = null;    // params awaiting confirm
+      const live = { rps: [], p95: [], err: [] }; // [{t, v}]
+      let lastTick = null;
+      let lastErrors = 0, lastSent = 0;
+      const HISTORY_KEY = "runs";
+      let history = [];
+
+      // ---------- curl parsing (engine-design §6) ----------
+      function tokenize(input) {
+        // returns [{word, quoted}] — bash-ish: single quotes, double quotes with \" escapes,
+        // backslash-newline continuations removed by caller.
+        const tokens = [];
+        let i = 0, cur = "", started = false;
+        const push = () => { if (started) { tokens.push(cur); cur = ""; started = false; } };
+        while (i < input.length) {
+          const c = input[i];
+          if (c === "'") {
+            started = true;
+            const end = input.indexOf("'", i + 1);
+            if (end < 0) throw new Error("unclosed single quote at offset " + i);
+            cur += input.slice(i + 1, end);
+            i = end + 1;
+          } else if (c === '"') {
+            started = true;
+            i++;
+            while (i < input.length && input[i] !== '"') {
+              if (input[i] === "\\" && i + 1 < input.length && '"\\$`'.includes(input[i + 1])) {
+                cur += input[i + 1]; i += 2;
+              } else { cur += input[i]; i++; }
+            }
+            if (i >= input.length) throw new Error("unclosed double quote");
+            i++;
+          } else if (c === "\\" && i + 1 < input.length && input[i + 1] === "\n") {
+            i += 2; // line continuation
+          } else if (c === "\\" && i + 1 < input.length) {
+            started = true; cur += input[i + 1]; i += 2;
+          } else if (/\s/.test(c)) { push(); i++; }
+          else { started = true; cur += c; i++; }
+        }
+        push();
+        return tokens;
+      }
+
+      function splitCommands(input) {
+        // split into separate curl commands, respecting quotes and continuations
+        const normalized = input.replace(/\\\r?\n/g, " ");
+        const lines = normalized.split(/\r?\n/);
+        const cmds = [];
+        let cur = null, quote = null;
+        const scan = (line) => {
+          for (let i = 0; i < line.length; i++) {
+            const c = line[i];
+            if (quote) {
+              if (c === "\\" && quote === '"') i++;
+              else if (c === quote) quote = null;
+            } else if (c === "'" || c === '"') quote = c;
+          }
+        };
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (quote === null && /^curl[\s]/.test(trimmed)) {
+            if (cur) cmds.push(cur);
+            cur = trimmed;
+          } else if (cur !== null) {
+            cur += " " + trimmed;
+          }
+          if (cur !== null) scan(line);
+        }
+        if (cur) cmds.push(cur);
+        return cmds.filter((c) => c.trim().length > 0);
+      }
+
+      const BOOL_FLAGS = new Set(["-k", "--insecure", "-L", "--location", "-s", "--silent", "-i", "--include", "-v", "--verbose", "-g", "--globoff"]);
+      const UNSUPPORTED_HINTS = { "-F": "multipart form (-F)", "--form": "multipart form (--form)", "--config": "--config", "-K": "--config" };
+
+      function parseCurlCommand(cmd) {
+        const tokens = tokenize(cmd);
+        if (!tokens.length || tokens[0] !== "curl") throw new Error("command must start with curl");
+        let method = null, url = null;
+        const headers = {}, dataParts = [], warnings = [];
+        let user = null, insecure = false, cookie = null, hasData = false;
+        for (let i = 1; i < tokens.length; i++) {
+          const tok = tokens[i];
+          const next = () => {
+            if (i + 1 >= tokens.length) throw new Error("flag " + tok + " needs a value");
+            return tokens[++i];
+          };
+          if (Object.prototype.hasOwnProperty.call(UNSUPPORTED_HINTS, tok)) {
+            warnings.push(UNSUPPORTED_HINTS[tok] + " is not supported");
+            next(); // consume the flag value so it does not become the URL
+            continue;
+          }
+          switch (tok) {
+            case "-X": case "--request": method = next().toUpperCase(); break;
+            case "-d": case "--data": case "--data-raw": case "--data-binary":
+              hasData = true; dataParts.push(next()); break;
+            case "--data-urlencode":
+              hasData = true; warnings.push("--data-urlencode sent raw (no encoding applied)"); dataParts.push(next()); break;
+            case "-H": case "--header": {
+              const raw = next();
+              const idx = raw.indexOf(":");
+              if (idx <= 0) throw new Error("bad header (expected 'Name: value'): " + raw);
+              headers[raw.slice(0, idx).trim()] = raw.slice(idx + 1).trim();
+              break;
+            }
+            case "-u": case "--user": user = next(); break;
+            case "-b": case "--cookie": cookie = next(); break;
+            case "--url": url = next(); break;
+            case "-A": case "--user-agent": headers["User-Agent"] = next(); break;
+            case "-e": case "--referer": headers["Referer"] = next(); break;
+            case "-k": case "--insecure": insecure = true; break;
+            case "-L": case "--location": warnings.push("redirects are always followed (max 10)"); break;
+            case "-s": case "--silent": case "-v": case "--verbose": case "-g": case "--globoff": break;
+            case "--connect-timeout": case "-m": case "--max-time": case "--retry": case "-o": case "--output":
+              next(); warnings.push(tok + " ignored (engine uses its own timeout)"); break;
+            default:
+              if (tok.startsWith("-")) throw new Error("unsupported flag: " + tok);
+              if (url !== null) throw new Error("unexpected extra argument: " + tok);
+              url = tok;
+          }
+        }
+        if (!url) throw new Error("no URL found");
+        if (!method) method = hasData ? "POST" : "GET";
+        if (dataParts.length) headers["Content-Type"] ??= (headers["content-type"] ?? "application/x-www-form-urlencoded");
+        if (user !== null) {
+          const b64 = btoa(unescape(encodeURIComponent(user)));
+          headers["Authorization"] = "Basic " + b64;
+        }
+        if (cookie !== null) headers["Cookie"] = cookie;
+        // validate URL scheme early for a clear error
+        let parsed;
+        try { parsed = new URL(url); } catch { throw new Error("invalid URL: " + url); }
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          throw new Error("only http/https URLs are supported: " + url);
+        }
+        return {
+          request: { method, url, headers, body: dataParts.join("&"), insecure },
+          warnings,
+        };
+      }
+
+      function parseAll() {
+        const input = $("curl").value.trim();
+        const errBox = $("parseError");
+        errBox.hidden = true; errBox.textContent = "";
+        if (!input) { requests = []; renderChips(); return; }
+        let cmds;
+        try { cmds = splitCommands(input); }
+        catch (e) { errBox.hidden = false; errBox.textContent = e.message; return; }
+        const parsed = [], errors = [], warnings = [];
+        cmds.forEach((cmd, index) => {
+          try {
+            const out = parseCurlCommand(cmd);
+            parsed.push(out.request);
+            out.warnings.forEach((w) => warnings.push("[" + (index + 1) + "] " + w));
+          } catch (e) {
+            errors.push("command " + (index + 1) + ": " + e.message);
+          }
+        });
+        if (errors.length) {
+          errBox.hidden = false; errBox.style.color = "";
+          errBox.textContent = errors.join("\n") + (warnings.length ? "\n" + warnings.join("\n") : "");
+          return; // keep the previous scenario on parse errors
+        }
+        if (warnings.length) {
+          errBox.hidden = false; errBox.style.color = "#d97706";
+          errBox.textContent = warnings.join("\n");
+        } else {
+          errBox.hidden = true; errBox.style.color = ""; errBox.textContent = "";
+        }
+        requests = parsed; renderChips();
+      }
+
+      function renderChips() {
+        const box = $("chips");
+        box.innerHTML = "";
+        requests.forEach((req, index) => {
+          const chip = document.createElement("span");
+          chip.className = "chip";
+          const method = document.createElement("span");
+          method.className = "method"; method.textContent = req.method;
+          const path = document.createElement("span");
+          path.className = "path";
+          try { const u = new URL(req.url); path.textContent = u.origin + u.pathname; }
+          catch { path.textContent = req.url; }
+          path.title = req.url + (req.body ? "\nbody: " + req.body.slice(0, 200) : "");
+          const rm = document.createElement("button");
+          rm.textContent = "×"; rm.title = "remove";
+          rm.addEventListener("click", () => { requests.splice(index, 1); renderChips(); });
+          chip.append(method, path, rm);
+          box.appendChild(chip);
+        });
+        $("runHint").textContent = requests.length ? requests.length + " request(s) ready" : t("runHint");
+      }
+
+      // ---------- form → params ----------
+      function collectParams() {
+        const errors = [];
+        if (!requests.length) errors.push(t("noRequests"));
+        const vu = Number($("vu").value), duration = Number($("duration").value);
+        const baseVU = Number($("baseVU").value || 0);
+        if (!(vu >= 1 && vu <= 10000)) errors.push("vu 1..10000");
+        if (!(duration >= 1 && duration <= 3600)) errors.push("durationSec 1..3600");
+        if (baseVU > vu) errors.push("baseVU <= vu");
+        const segText = $("segments").value.trim();
+        let segments;
+        if (segText) {
+          segments = segText.split(",").map((s) => Number(s.trim()));
+          if (segments.some((n) => !Number.isInteger(n) || n < 1)) errors.push("segments must be positive integers");
+        }
+        const p95Raw = $("p95").value, errRaw = $("errRate").value;
+        const thresholds = {};
+        if (p95Raw !== "") { const v = Number(p95Raw); if (!(v > 0)) errors.push("p95 > 0"); else thresholds.p95Ms = v; }
+        if (errRaw !== "") { const v = Number(errRaw); if (!(v >= 0 && v <= 100)) errors.push("errorRatePct 0..100"); else thresholds.errorRatePct = v; }
+        const insecureGlobal = $("insecure").value === "true";
+        const reqs = requests.map((r) => ({ ...r, insecure: r.insecure || insecureGlobal }));
+        if (errors.length) throw new Error(t("badForm") + errors.join("; "));
+        return {
+          requests: reqs,
+          vu, durationSec: duration,
+          profile: $("profile").value,
+          profileParams: { baseVU, ...(segments ? { segments } : {}) },
+          thresholds,
+        };
+      }
+
+      // ---------- confirm modal (guardrails G1/G2/G3) ----------
+      function openConfirm(params) {
+        pendingStart = params;
+        const uniq = [...new Set(params.requests.map((r) => {
+          try { const u = new URL(r.url); return u.origin + u.pathname; } catch { return r.url; }
+        }))];
+        $("cfTargets").innerHTML = "";
+        uniq.forEach((target) => {
+          const li = document.createElement("li"); li.textContent = target;
+          $("cfTargets").appendChild(li);
+        });
+        $("cfImpact").textContent =
+          (lang === "zh"
+            ? `将以 ${params.vu} 个虚拟用户持续 ${params.durationSec} 秒，以 ${params.profile} 曲线向上述 ${uniq.length} 个目标连续发请求；总请求数取决于目标响应速度，量级可达数万次。`
+            : `${params.vu} virtual users for ${params.durationSec}s, profile ${params.profile}, against ${uniq.length} target(s); total requests depend on target latency and may reach tens of thousands.`);
+        $("cfTlsWarn").hidden = !params.requests.some((r) => r.insecure);
+        $("cfConsent").checked = false;
+        $("cfOk").disabled = true;
+        $("overlay").hidden = false;
+      }
+      $("cfConsent").addEventListener("change", () => { $("cfOk").disabled = !$("cfConsent").checked; });
+      $("cfCancel").addEventListener("click", () => { $("overlay").hidden = true; pendingStart = null; });
+      $("cfOk").addEventListener("click", async () => {
+        if (!pendingStart) return;
+        const params = pendingStart;
+        lastTarget = params.requests[0] ? params.requests[0].url : "";
+        $("overlay").hidden = true; pendingStart = null;
         try {
-          result.textContent = JSON.stringify(await window.dbxPlugin.invoke("apiload/ping", { connectionId: window.dbxPlugin.context?.connectionId }), null, 2);
-        } catch (error) {
-          result.textContent = `${text.error}: ${error.message}`;
-        } finally {
-          button.disabled = false;
+          await dbx.invoke("apiload/start", params, { timeoutMs: 15000 });
+          enterRunning();
+        } catch (e) {
+          showRunError(e);
         }
       });
+
+      function showRunError(e) {
+        const hint = $("runHint");
+        hint.textContent = (e && e.message) ? e.message : String(e);
+        hint.style.color = "#dc2626";
+        setTimeout(() => { hint.style.color = ""; }, 6000);
+      }
+
+      // ---------- run control ----------
+      $("startBtn").addEventListener("click", () => {
+        let params;
+        try { params = collectParams(); }
+        catch (e) { showRunError(e); return; }
+        if (running) { showRunError(new Error(t("stopFirst"))); return; }
+        openConfirm(params);
+      });
+      $("stopBtn").addEventListener("click", async () => {
+        $("stopBtn").disabled = true;
+        try { await dbx.invoke("apiload/stop", {}, { timeoutMs: 10000 }); }
+        catch (e) { showRunError(e); $("stopBtn").disabled = false; }
+      });
+
+      function enterRunning() {
+        running = true;
+        live.rps = []; live.p95 = []; live.err = [];
+        lastErrors = 0; lastSent = 0; lastTick = null;
+        $("startBtn").hidden = true;
+        $("stopBtn").hidden = false; $("stopBtn").disabled = false;
+        $("secResults").hidden = true;
+        $("statusLine").classList.add("running");
+        $("statusLine").textContent = t("running") + " …";
+      }
+
+      function exitRunning() {
+        running = false;
+        $("startBtn").hidden = false;
+        $("stopBtn").hidden = true;
+        $("statusLine").classList.remove("running");
+        $("statusLine").textContent = t("idle");
+      }
+
+      // ---------- events (onEvent: apiload.tick / apiload.finished) ----------
+      function onBackendEvent(m) {
+        if (m.method === "apiload.tick") onTick(m.params);
+        else if (m.method === "apiload.finished") onFinish(m.params);
+      }
+
+      function onTick(p) {
+        lastTick = p;
+        const t0 = p.elapsedSec;
+        const windowSent = p.sent - lastSent;
+        const windowErr = p.errors - lastErrors;
+        const errPct = windowSent > 0 ? (windowErr / windowSent) * 100 : 0;
+        lastSent = p.sent; lastErrors = p.errors;
+        live.rps.push({ t: t0, v: p.rps });
+        live.p95.push({ t: t0, v: p.p95 });
+        live.err.push({ t: t0, v: Math.round(errPct * 100) / 100 });
+        for (const key of Object.keys(live)) if (live[key].length > 900) live[key].shift();
+        $("vRps").textContent = fmt(p.rps);
+        $("vP95").textContent = fmt(p.p95);
+        $("vErr").textContent = fmt(errPct);
+        $("statusLine").textContent =
+          `${t("running")} ${p.elapsedSec}s · VU ${p.vu} · sent ${p.sent} · err ${p.errors}`;
+        drawLine($("chartRps"), live.rps, { color: "#3b82f6" });
+        drawLine($("chartP95"), live.p95, { color: "#f59e0b", threshold: currentThresholdP95() });
+        drawLine($("chartErr"), live.err, { color: "#ef4444" });
+      }
+
+      function currentThresholdP95() {
+        const raw = $("p95").value;
+        return raw === "" ? null : Number(raw);
+      }
+
+      function onFinish(summary) {
+        exitRunning();
+        renderResults(summary);
+        saveRun(summary);
+      }
+
+      // ---------- results rendering ----------
+      function fmt(n) {
+        if (n === null || n === undefined) return "–";
+        if (Number.isInteger(n)) return n.toLocaleString();
+        return (Math.round(n * 100) / 100).toLocaleString();
+      }
+
+      function renderResults(s) {
+        $("secResults").hidden = false;
+        const v = $("verdict");
+        const reasons = [];
+        if (s.thresholds.p95Pass === false) reasons.push(`p95 ${s.p95}ms > ${s.thresholds.p95MsGiven}ms`);
+        if (s.thresholds.errorRatePass === false) {
+          const rate = s.sent ? (s.errors / s.sent * 100) : 0;
+          reasons.push(`error rate ${(Math.round(rate * 100) / 100)}% > ${s.thresholds.errorRatePctGiven}%`);
+        }
+        const passed = s.thresholds.pass;
+        v.className = "verdict " + (passed ? "pass" : "fail");
+        v.innerHTML = "";
+        v.append(document.createTextNode(passed ? "✓ " + t("pass") : "✗ " + t("fail")));
+        if (reasons.length) {
+          const why = document.createElement("span");
+          why.className = "why"; why.textContent = reasons.join(" · ");
+          v.appendChild(why);
+        } else if (!s.thresholds.p95MsGiven && !s.thresholds.errorRatePctGiven) {
+          const why = document.createElement("span");
+          why.className = "why"; why.textContent = lang === "zh" ? "未设置阈值，仅供参考" : "No thresholds set; informational only";
+          v.appendChild(why);
+        }
+
+        const stats = [
+          ["RPS", fmt(s.avgRps)], ["sent", fmt(s.sent)], ["errors", fmt(s.errors)],
+          ["min", fmt(s.minMs)], ["avg", fmt(s.avgMs)], ["p50", fmt(s.p50)],
+          ["p90", fmt(s.p90)], ["p95", fmt(s.p95)], ["p99", fmt(s.p99)],
+          ["max", fmt(s.maxMs)], ["VU×s", `${s.peakVU}×${s.elapsedSec}s`], ["profile", s.profile],
+        ];
+        $("stats").innerHTML = "";
+        stats.forEach(([k, val]) => {
+          const div = document.createElement("div");
+          div.className = "stat";
+          div.innerHTML = `<div class="k"></div><div class="v"></div>`;
+          div.children[0].textContent = k;
+          div.children[1].textContent = val;
+          $("stats").appendChild(div);
+        });
+
+        drawHistogram($("histogram"), s.histogram || []);
+
+        const breakdown = s.errBreakdown || {};
+        const maxErr = Math.max(1, ...Object.values(breakdown));
+        $("errBars").innerHTML = "";
+        Object.entries(breakdown).forEach(([kind, count]) => {
+          const row = document.createElement("div");
+          row.className = "bar-row";
+          row.innerHTML = `<span></span><span class="bar-track"><span class="bar-fill"></span></span><span class="num" style="text-align:right"></span>`;
+          row.children[0].textContent = kind;
+          row.children[1].children[0].style.width = (count / maxErr * 100) + "%";
+          row.children[2].textContent = count;
+          $("errBars").appendChild(row);
+        });
+
+        const counts = $("statusCounts");
+        counts.innerHTML = "";
+        Object.entries(s.statusCounts || {}).sort((a, b) => b[1] - a[1]).forEach(([code, n]) => {
+          const chip = document.createElement("span");
+          chip.className = "chip";
+          chip.innerHTML = `<span class="method"></span><span></span>`;
+          chip.children[0].textContent = code;
+          chip.children[1].textContent = n;
+          counts.appendChild(chip);
+        });
+
+        renderTopTables(s);
+        renderBaseline(s);
+        $("secResults").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      function renderTopTables(s) {
+        const box = $("topTables");
+        box.innerHTML = "";
+        const make = (title, rows, fail) => {
+          const div = document.createElement("div");
+          const h = document.createElement("div");
+          h.className = "sub-title"; h.textContent = title;
+          div.appendChild(h);
+          if (!rows || !rows.length) {
+            const p = document.createElement("div"); p.className = "hint"; p.textContent = "–";
+            div.appendChild(p); return div;
+          }
+          const table = document.createElement("table");
+          table.innerHTML = `<thead><tr><th>#</th><th>t(s)</th><th class="num">ms</th><th class="num">st</th></tr></thead><tbody></tbody>`;
+          const tbody = table.querySelector("tbody");
+          rows.slice(0, 10).forEach((row, i) => {
+            const tr = document.createElement("tr");
+            const url = document.createElement("td");
+            url.className = "mono";
+            url.textContent = `${i + 1}. ${row.method} ${safeUrl(row.url)}`;
+            url.title = (row.bodyExcerpt || "") + (row.err ? ` [${row.err}]` : "");
+            tr.append(url);
+            const tdT = document.createElement("td"); tdT.textContent = Math.round(row.offsetMs / 1000);
+            const tdD = document.createElement("td"); tdD.className = "num"; tdD.textContent = row.durMs;
+            const tdS = document.createElement("td"); tdS.className = "num";
+            tdS.textContent = fail ? (row.err || row.status || "err") : (row.status || "");
+            tr.append(tdT, tdD, tdS);
+            tbody.appendChild(tr);
+          });
+          div.appendChild(table);
+          return div;
+        };
+        box.append(
+          make(lang === "zh" ? "最慢请求 TOP" : "Slowest requests", s.topSlow, false),
+          make(lang === "zh" ? "失败样本 TOP" : "Failed samples", s.topFail, true),
+        );
+      }
+
+      function safeUrl(raw) {
+        try {
+          const u = new URL(raw);
+          return u.origin + u.pathname + (u.search ? "?" + u.search.slice(1, 32) + (u.search.length > 33 ? "…" : "") : "");
+        } catch { return raw.slice(0, 80); }
+      }
+
+      // ---------- history (host.storage, keep 20, baseline = last pass) ----------
+      function sanitizeTarget(rawUrl) {
+        try { const u = new URL(rawUrl); return u.origin + u.pathname; } catch { return "(invalid)"; }
+      }
+
+      async function loadHistory() {
+        if (!(dbx.capabilities && dbx.capabilities.storage)) {
+          $("runHint").textContent = t("storageOff");
+          return;
+        }
+        try { history = (await dbx.storage.get(HISTORY_KEY)) || []; } catch { history = []; }
+        renderHistory();
+      }
+
+      async function saveRun(s) {
+        if (!(dbx.capabilities && dbx.capabilities.storage)) return;
+        const entry = {
+          ts: Date.now(),
+          target: sanitizeTarget((pendingStart && pendingStart.requests[0]?.url) || lastTarget || ""),
+          peakVU: s.peakVU, durationSec: s.durationSec, profile: s.profile,
+          p95: s.p95, avgRps: s.avgRPS,
+          errPct: s.sent ? Math.round(s.errors / s.sent * 10000) / 100 : 0,
+          pass: s.thresholds.pass,
+        };
+        history.unshift(entry);
+        history = history.slice(0, 20);
+        try { await dbx.storage.set(HISTORY_KEY, history); } catch { /* non-fatal */ }
+        renderHistory();
+      }
+
+      let lastTarget = "";
+      function renderHistory() {
+        const box = $("historyBody");
+        if (!history.length) {
+          $("secHistory").hidden = true; return;
+        }
+        $("secHistory").hidden = false;
+        box.innerHTML = "";
+        const table = document.createElement("table");
+        table.innerHTML = `<thead><tr><th>time</th><th>target</th><th>profile</th><th class="num">VU×s</th><th class="num">p95</th><th class="num">RPS</th><th class="num">err%</th><th>verdict</th></tr></thead><tbody></tbody>`;
+        const tbody = table.querySelector("tbody");
+        history.forEach((h) => {
+          const tr = document.createElement("tr");
+          const cells = [
+            new Date(h.ts).toLocaleString(),
+            h.target, h.profile, `${h.peakVU}×${h.durationSec}`,
+            h.p95, h.avgRps, h.errPct, h.pass ? "✓" : "✗",
+          ];
+          cells.forEach((val, i) => {
+            const td = document.createElement("td");
+            if (i >= 3) td.className = "num";
+            if (i === 1) { td.className = "mono"; }
+            td.textContent = String(val);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        box.appendChild(table);
+      }
+
+      function renderBaseline(s) {
+        const box = $("baseline");
+        const baseline = history.find((h) => h.pass);
+        if (!baseline || !s.sent) { box.hidden = true; return; }
+        const deltaPct = (now, before) => before ? Math.round((now - before) / before * 1000) / 10 : null;
+        const p95d = deltaPct(s.p95, baseline.p95);
+        const rpsd = deltaPct(s.avgRPS, baseline.avgRps);
+        box.hidden = false;
+        const cls = (d, lowerBetter) => {
+          if (d === null) return "";
+          const worse = lowerBetter ? d > 0 : d < 0;
+          return worse ? "up" : "down";
+        };
+        box.innerHTML = "";
+        const span = document.createElement("span");
+        span.innerHTML = "";
+        const parts = [];
+        parts.push((lang === "zh" ? "对比上次通过的基线（" : "vs last passing baseline (") +
+          new Date(baseline.ts).toLocaleString() + "): ");
+        const mk = (label, d, lowerBetter) => {
+          if (d === null) return label + ": –";
+          const arrow = d > 0 ? "↑" : d < 0 ? "↓" : "→";
+          return `${label} ${arrow}${Math.abs(d)}%`;
+        };
+        parts.push(mk("p95", p95d, true) + " · " + mk("RPS", rpsd, false));
+        span.textContent = parts.join("");
+        span.className = cls(p95d, true);
+        box.appendChild(span);
+      }
+
+      // ---------- canvas charts (hand-rolled, no CDN) ----------
+      function setupCanvas(canvas) {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const width = Math.max(50, Math.floor(rect.width));
+        const height = Math.max(40, Math.floor(rect.height));
+        if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { ctx, width, height };
+      }
+
+      function niceMax(v) {
+        if (v <= 0) return 1;
+        const exp = Math.floor(Math.log10(v));
+        const base = Math.pow(10, exp);
+        const frac = v / base;
+        const nice = frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10;
+        return nice * base;
+      }
+
+      function drawLine(canvas, points, opts) {
+        const { ctx, width, height } = setupCanvas(canvas);
+        const styles = getComputedStyle(document.body);
+        const grid = styles.getPropertyValue("--color-border").trim() || "rgba(128,128,128,.25)";
+        const textColor = styles.color;
+        ctx.clearRect(0, 0, width, height);
+        const padL = 34, padR = 6, padT = 6, padB = 14;
+        const plotW = width - padL - padR, plotH = height - padT - padB;
+        if (points.length < 2) {
+          ctx.fillStyle = textColor; ctx.globalAlpha = .4; ctx.font = "11px sans-serif";
+          ctx.fillText("–", padL, height / 2); ctx.globalAlpha = 1;
+          return;
+        }
+        const maxT = points[points.length - 1].t || 1;
+        let maxV = Math.max(...points.map((p) => p.v), opts.threshold || 0);
+        maxV = niceMax(maxV || 1);
+        const x = (t0) => padL + (t0 / maxT) * plotW;
+        const y = (v) => padT + plotH - (v / maxV) * plotH;
+        // grid + y labels
+        ctx.strokeStyle = grid; ctx.fillStyle = textColor; ctx.globalAlpha = .6;
+        ctx.font = "10px sans-serif"; ctx.lineWidth = 1;
+        for (let i = 0; i <= 2; i++) {
+          const v = maxV * i / 2, yy = Math.round(y(v)) + .5;
+          ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(width - padR, yy); ctx.stroke();
+          ctx.fillText(shortNum(v), 2, yy + 3);
+        }
+        ctx.fillText("0s", padL, height - 3);
+        ctx.fillText(Math.round(maxT) + "s", width - padR - 26, height - 3);
+        ctx.globalAlpha = 1;
+        // threshold
+        if (opts.threshold && opts.threshold <= maxV) {
+          ctx.strokeStyle = "#dc2626"; ctx.setLineDash([4, 3]);
+          const yy = Math.round(y(opts.threshold)) + .5;
+          ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(width - padR, yy); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        // series
+        ctx.strokeStyle = opts.color; ctx.lineWidth = 1.6; ctx.beginPath();
+        points.forEach((p, i) => {
+          const xx = x(p.t), yy = y(p.v);
+          if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+        });
+        ctx.stroke();
+        // last point dot
+        const last = points[points.length - 1];
+        ctx.fillStyle = opts.color;
+        ctx.beginPath(); ctx.arc(x(last.t), y(last.v), 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function shortNum(v) {
+        if (v >= 1e6) return (v / 1e6).toFixed(1) + "M";
+        if (v >= 1e3) return (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + "k";
+        return String(Math.round(v * 100) / 100);
+      }
+
+      function drawHistogram(canvas, buckets) {
+        const { ctx, width, height } = setupCanvas(canvas);
+        const styles = getComputedStyle(document.body);
+        const grid = styles.getPropertyValue("--color-border").trim() || "rgba(128,128,128,.25)";
+        const textColor = styles.color;
+        ctx.clearRect(0, 0, width, height);
+        if (!buckets.length) {
+          ctx.fillStyle = textColor; ctx.globalAlpha = .4; ctx.font = "11px sans-serif";
+          ctx.fillText("–", 8, height / 2); ctx.globalAlpha = 1; return;
+        }
+        const padL = 40, padR = 8, padT = 8, padB = 20;
+        const plotW = width - padL - padR, plotH = height - padT - padB;
+        const maxCount = Math.max(...buckets.map((b) => b.count));
+        const barW = Math.max(1, plotW / buckets.length - 1);
+        ctx.font = "10px sans-serif";
+        // grid
+        ctx.strokeStyle = grid; ctx.fillStyle = textColor; ctx.globalAlpha = .6;
+        for (let i = 0; i <= 2; i++) {
+          const v = maxCount * i / 2, yy = Math.round(padT + plotH - (v / (maxCount || 1)) * plotH) + .5;
+          ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(width - padR, yy); ctx.stroke();
+          ctx.fillText(shortNum(v), 2, yy + 3);
+        }
+        ctx.globalAlpha = 1;
+        // bars (x axis is bucket index → geometric/log spacing)
+        buckets.forEach((b, i) => {
+          const h = (b.count / (maxCount || 1)) * plotH;
+          const xx = padL + (i / buckets.length) * plotW;
+          ctx.fillStyle = "#3b82f6";
+          ctx.fillRect(xx, padT + plotH - h, Math.max(1, barW), h);
+        });
+        // x labels: first / middle / last bucket upper bound in ms
+        ctx.fillStyle = textColor; ctx.globalAlpha = .7;
+        const labelAt = (i) => {
+          const b = buckets[Math.min(buckets.length - 1, Math.max(0, i))];
+          return fmtMs(b.upperMs);
+        };
+        ctx.fillText("< " + labelAt(0), padL, height - 6);
+        const mid = labelAt(Math.floor(buckets.length / 2));
+        ctx.fillText(mid, padL + plotW / 2 - 16, height - 6);
+        const lastLabel = labelAt(buckets.length - 1);
+        ctx.fillText(lastLabel + " ms", width - padR - ctx.measureText(lastLabel + " ms").width, height - 6);
+        ctx.globalAlpha = 1;
+      }
+
+      function fmtMs(v) {
+        if (v >= 1000) return (Math.round(v / 100) / 10) + "s";
+        return String(Math.round(v * 10) / 10);
+      }
+
+      // ---------- boot ----------
+      async function boot() {
+        $("parseBtn").addEventListener("click", parseAll);
+        $("curl").addEventListener("keydown", (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") parseAll();
+        });
+        await dbx.ready;
+        // restore any run already in progress (status recovery)
+        try {
+          const status = await dbx.invoke("apiload/status", {}, { timeoutMs: 8000 });
+          if (status && status.running) {
+            enterRunning();
+            if (status.tick) onTick(status.tick);
+          }
+        } catch (e) { showRunError(e); }
+        if (dbx.onEvent) dbx.onEvent(onBackendEvent);
+        await loadHistory();
+        // prefill example (G2: example.com is RFC2606-reserved, never a real target)
+        if (!$("curl").value) {
+          $("curl").value = lang === "zh"
+            ? "curl 'https://api.example.com/orders' -H 'Content-Type: application/json' -d '{\"sku\":\"A1\"}'"
+            : "curl 'https://api.example.com/orders' -H 'Content-Type: application/json' -d '{\"sku\":\"A1\"}'";
+        }
+      }
+      boot().catch((e) => showRunError(e));
+    })();
     </script>
   </body>
 </html>
