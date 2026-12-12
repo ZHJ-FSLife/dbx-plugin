@@ -33,13 +33,13 @@
         border: 1px solid var(--color-border, #e4e4e7);
         border-radius: 10px;
         padding: 14px;
-        background: var(--color-surface, var(--color-background, #fff));
+        background: var(--color-card, var(--color-background, #fff));
       }
       h2 { margin: 0 0 10px; font-size: 13px; font-weight: 700; opacity: .85; }
       h2 .step {
         display: inline-grid; place-items: center;
         width: 18px; height: 18px; margin-right: 6px;
-        border-radius: 50%; background: var(--color-primary, #2563eb); color: #fff;
+        border-radius: 50%; background: var(--color-primary, #2563eb); color: var(--color-primary-foreground, #fff);
         font-size: 11px;
       }
       textarea, input, select {
@@ -50,8 +50,8 @@
       }
       textarea:focus, input:focus, select:focus { outline: 2px solid var(--color-primary, #2563eb); outline-offset: -1px; }
       textarea#curl { width: 100%; min-height: 76px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-      button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--color-border, #d4d4d8); background: var(--color-input-background, #fafafa); color: inherit; padding: 6px 12px; }
-      button.primary { background: var(--color-primary, #2563eb); border-color: transparent; color: #fff; font-weight: 600; }
+      button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--color-border, #d4d4d8); background: var(--color-input-background, var(--color-background, #fff)); color: inherit; padding: 6px 12px; }
+      button.primary { background: var(--color-primary, #2563eb); border-color: transparent; color: var(--color-primary-foreground, #fff); font-weight: 600; }
       button.danger { background: #dc2626; border-color: transparent; color: #fff; font-weight: 600; }
       button:disabled { opacity: .5; cursor: not-allowed; }
       .error { color: #dc2626; font-size: 12px; margin-top: 6px; white-space: pre-wrap; }
@@ -60,7 +60,7 @@
       .chip {
         display: inline-flex; align-items: center; gap: 6px;
         border: 1px solid var(--color-border, #d4d4d8); border-radius: 999px;
-        padding: 2px 8px; font-size: 12px; background: var(--color-input-background, #f4f4f5);
+        padding: 2px 8px; font-size: 12px; background: var(--color-input-background, var(--color-background, #f4f4f5));
       }
       .chip .method { font-weight: 700; color: #2563eb; }
       .chip .path { font-family: ui-monospace, Consolas, monospace; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -113,7 +113,7 @@
       #confirm .targets { max-height: 120px; overflow: auto; }
       #confirm .warn { color: #d97706; font-size: 12px; margin: 6px 0; }
       #confirm .impact {
-        background: var(--color-input-background, #f4f4f5); border-radius: 8px;
+        background: var(--color-input-background, var(--color-background, #f4f4f5)); border-radius: 8px;
         padding: 8px 10px; font-size: 12px; margin: 8px 0; font-variant-numeric: tabular-nums;
       }
       #confirm label.consent { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 10px 0; }
@@ -283,6 +283,7 @@
       let lastErrors = 0, lastSent = 0;
       const HISTORY_KEY = "runs";
       let history = [];
+      let lastSummary = null; // for redrawing canvas after a theme switch
 
       // ---------- curl parsing (engine-design §6) ----------
       function tokenize(input) {
@@ -580,7 +581,7 @@
 
       // ---------- events (onEvent: apiload.tick / apiload.finished) ----------
       function onBackendEvent(m) {
-        if (m && m.type === "env") { applyI18n(); return; } // live language switch
+        if (m && m.type === "env") { applyI18n(); redrawForTheme(); return; } // live language/theme switch
         if (m.method === "apiload.tick") onTick(m.params);
         else if (m.method === "apiload.finished") onFinish(m.params);
       }
@@ -625,6 +626,7 @@
       }
 
       function renderResults(s) {
+        lastSummary = s;
         $("secResults").hidden = false;
         const v = $("verdict");
         const reasons = [];
@@ -830,6 +832,18 @@
       }
 
       // ---------- canvas charts (hand-rolled, no CDN) ----------
+      // Canvas reads theme colors at draw time, so a theme switch must repaint
+      // whatever is on screen (env message fires on appearance change).
+      function redrawForTheme() {
+        if (!$('secResults').hidden && lastSummary) {
+          drawHistogram($("histogram"), lastSummary.histogram || []);
+        }
+        if (live.rps.length > 1) {
+          drawLine($("chartRps"), live.rps, { color: "#3b82f6" });
+          drawLine($("chartP95"), live.p95, { color: "#f59e0b", threshold: currentThresholdP95() });
+          drawLine($("chartErr"), live.err, { color: "#ef4444" });
+        }
+      }
       function setupCanvas(canvas) {
         const dpr = window.devicePixelRatio || 1;
         const rect = canvas.getBoundingClientRect();
