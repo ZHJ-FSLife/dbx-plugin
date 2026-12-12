@@ -402,6 +402,7 @@ PLUGIN_ROOT=<插件仓库路径> node run-sync-local.mjs --repository ... --tag 
 | shallow clone 里 rebase 把整仓当新增 | `git show`/rebase 拿不到 parent，按空树算 diff（269 files +48512） | 先 `git fetch --unshallow origin` 再 rebase |
 | `release-assets.githubusercontent.com` 下载超时/重置 | `gh release download` / `curl` i/o timeout（DNS/网络被提） | 不用下载：`gh api repos/<o>/<r>/releases` 读 asset 自带 `digest`（服务端 sha256）+ size 做交叉核对 |
 | git push SSH 22 被重置、HTTPS 报无凭据 | `Connection reset by ... port 22`；`Invalid username or token` | `gh auth setup-git` 配 credential helper 后走 `git push https://github.com/<o>/<r>.git <branch>` |
+| push 被拒：OAuth token 缺 `workflow` scope | `refusing to allow an OAuth App to create or update workflow … without workflow scope` | 改走 SSH 443：`git push ssh://git@ssh.github.com:443/<o>/<r>.git <branch>`（22 被墙但 443 通，实测可用）；或 `gh auth refresh -s workflow` 设备流授权 |
 
 ## 相关资料（官方链接）
 
