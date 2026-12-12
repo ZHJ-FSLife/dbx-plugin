@@ -129,6 +129,7 @@ dbx-plugin package .
 6. **不要**导入 DBX 的 Vue/Tauri 模块；不要假设沙箱能访问 Node.js/文件系统/网络
 7. 能力探测一律读 `dbxPlugin.capabilities.*` + `engines.host_api` 下限，**不要**用真实请求试探（旧宿主会失败）
 8. Sidecar：stdout 只输出协议消息，日志写 stderr；Secret 不进事件/context/错误消息
+9. **不要**直接在 main 上开发——**不管是更新既有插件还是新增插件**，一律先开 `feat/<名称>` 分支开发，经**用户本人确认无误后**才合并回 main；发布只能基于合并后的 main（AGENTS「分支流程」同源规则）
 
 ## 常见错误
 
@@ -162,6 +163,7 @@ dbx-plugin package .
 
 ## 版本历史
 
+- v1.4.0（2026-12-12）：分支流程升级为硬规则（禁忌第9条）——更新与新增插件一律 `feat/*` 分支开发、用户本人确认后才合并 main 再发布；README 同步双插件结构、发布前提与商店状态（#680 已合并、#702 审核中）。
 - v1.3.0（2026-12）：固化候选 PR 标题/正文与审查响应规范——手提 PR 必须用 t8y2/dbx-store 官方模板 8 段结构 + Verification 证据段；packaging-publish.md 新增「PR 标题与正文」节（取模板命令、标题惯例、逐段写法、digest 交叉核对、审查逐条回应），runbook 第 9 步改 `--body-file`；首次上架补 LICENSE 与 plugin-sources 只追加两条检查；环境坑表补 shallow rebase / release-assets / SSH 三行；常见错误表补 PR 信息行。反面教训：v0.1.1 自造 Summary/Notes、v0.1.2 分支换版本标题/正文没跟上、PR #680 整表重排被打回 +5/−0 重做。
 - v1.2.0（2026-12）：固化 v0.1.1 全平台拒载事故教训——sidecar 自报版本必须等于 manifest.version（CLI 不注入版本）：第 6 步加「发版前必查」、常见错误表补桌面宿主报错文案；packaging-publish.md runbook 补第 0 步、sidecar-rpc.md 补 Go 侧说明。
 - v1.1.0（2026-12）：新增 Monorepo 发布实战——packaging-publish.md 补「Monorepo 多插件仓库布局」「实操发布 runbook」「本机环境坑」三节（workflow 根目录 + working-directory、icon/source 路径、gh 发版命令序列、DNS wrapper、fork remote 等）；SKILL.md 第 6 步与常见错误表同步。基于 ZHJ-FSLife/dbx-plugin 仓库 activemq 插件 v0.1.0 首次发布实测。

@@ -225,6 +225,8 @@ source .dbx-repository-signing-key.env   # 32 字节 Ed25519 seed，Unix 权限 
 
 ## 实操发布 runbook（2026-12 从零验证，可直接复制）
 
+> **前提（硬规矩）**：改动在 `feat/<名称>` 分支完成、经**用户本人确认无误并已合并回 main**——发布只能基于 main（AGENTS「分支流程」、SKILL「禁忌」第 9 条）。
+
 ### 前置（换电脑只需做一次）
 
 ```powershell

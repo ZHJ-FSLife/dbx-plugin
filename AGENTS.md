@@ -51,7 +51,7 @@ gh release download vX.Y.Z --pattern release-candidates.json --dir <tmp> --clobb
 
 ## 分支流程（2026-12 起，用户定的规矩）
 
-1. **新开发（新插件、新功能）不直接提交 main**：先开 `feat/<名称>` 分支（如 `feat/apiload`），在分支上开发、提交
+1. **更新与新增（新插件、新功能、对既有插件的修改）都不直接提交 main**：先开 `feat/<名称>` 分支（如 `feat/apiload`），在分支上开发、提交
 2. 经**用户确认没问题**后才合回 main（merge 或 ff），之后才能继续发版流程
 3. main 只接受：已确认的 feat 合并、已确认的文档/skill 维护提交、发版提交（`chore: release …`）
 

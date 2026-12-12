@@ -1,8 +1,8 @@
 # DBX Plugin Monorepo
 
-DBX 插件的多插件仓库（monorepo）：**一个仓库管理多个插件，按子目录划分**。当前包含 ActiveMQ Console 插件。
+DBX 插件的多插件仓库（monorepo）：**一个仓库管理多个插件，按子目录划分**。当前包含 **ActiveMQ Console**（`dbx-plugin-activemq/`）与 **API Load Test**（`dbx-plugin-apiload/`）两个插件。
 
-- 插件文档：[dbx-plugin-activemq/README.md](dbx-plugin-activemq/README.md)（功能矩阵、协议验证、开发细节）
+- 插件文档：[dbx-plugin-activemq/README.md](dbx-plugin-activemq/README.md)（功能矩阵、协议验证）、[dbx-plugin-apiload/README.md](dbx-plugin-apiload/README.md)（压测引擎、UI、发布约定）
 - 开发/发布知识库：[.pi/skills/dbx-plugin-dev/](.pi/skills/dbx-plugin-dev/SKILL.md)（本仓库 AI agent 的权威指引，含完整发布 runbook 与环境坑）
 - 官方文档：https://dbxio.com/cn/docs/plugin-development
 
@@ -11,7 +11,8 @@ DBX 插件的多插件仓库（monorepo）：**一个仓库管理多个插件，
 ```
 dbx-plugin/
 ├── .github/workflows/
-│   └── release-activemq.yml      # 发布 workflow（⚠️ 必须在仓库根，子目录的 .github 不触发）
+│   ├── release-activemq.yml      # 发布 workflow（⚠️ 必须在仓库根，子目录的 .github 不触发）
+│   └── release-apiload.yml       # 同上，tag 前缀 apiload-v*
 ├── dbx-plugin-activemq/          # 插件子目录（每个插件一个）
 │   ├── manifest.json             # 运行时契约：身份/版本/权限/入口
 │   ├── dbx-plugin.toml           # 打包白名单 + 后端二进制名
@@ -20,6 +21,12 @@ dbx-plugin/
 │   ├── ui/index.html             # 工作台 UI（vanilla，DBX 主题 tokens，zh-CN/en）
 │   ├── scripts/package-linux.py  # linux 跨平台打包（CLI 拒绝 cross-target）
 │   └── README.md                 # 插件功能与验证文档
+├── dbx-plugin-apiload/           # API 压测插件（com.zhjfs.apiload）
+│   ├── backend/                  # Go sidecar：VU 引擎/4 曲线/直方图/1Hz 事件
+│   ├── ui/index.html             # curl 解析/实时曲线/结果与历史弹窗/双语帮助
+│   ├── .pi/skills/api-load-test/ # 插件 skill：需求基线、引擎契约、审查护栏
+│   ├── PR-DISCLOSURE.md          # 商店 PR 8 段披露预写（发版后填空即用）
+│   └── README.md                 # 使用/开发/发布说明
 └── .pi/skills/dbx-plugin-dev/    # 开发与发布 skill（workflow 规则、runbook、环境坑）
 ```
 
@@ -37,14 +44,15 @@ dbx-plugin/
 ### 本地调试
 
 ```bash
-cd dbx-plugin-activemq
+cd dbx-plugin-<name>                # activemq 或 apiload
 dbx-plugin dev --path . --port 5190    # 独立开发宿主，无需 DBX 桌面端
+GOARCH=amd64 go test ./...             # Go 后端测试（本机386 Go，见 skill 环境坑）
 ```
 
 ### 打包
 
 ```bash
-cd dbx-plugin-activemq
+cd dbx-plugin-<name>
 dbx-plugin package .                   # windows-x64（本机打包）
 # linux-x64：CLI 拒绝 cross-target，走交叉编译 + 脚本（详见插件 README「Linux package」节）
 ```
@@ -53,8 +61,11 @@ dbx-plugin package .                   # windows-x64（本机打包）
 
 ## 发布流程
 
-1. 递增 `manifest.json` 的 `version` → commit + push
-2. `gh release create vX.Y.Z ...` 创建 Release → CI 自动构建 5 平台候选并上传 `release-candidates.json`
+**前提（硬规矩）**：不管是更新既有插件还是新增插件，**一律先开 `feat/<名称>` 分支开发，经你本人确认无误后才合并回 main，发布只能基于合并后的 main**（见 SKILL「禁忌」与 AGENTS「分支流程」）。
+
+1. （在已确认合并的 main 上）递增 `manifest.json` 的 `version` → commit + push
+2. `gh release create <插件前缀>vX.Y.Z ...` 创建 Release → CI 自动构建 5 平台候选并上传 `release-candidates.json`
+   （tag 前缀：activemq 沿用 `v*`；apiload 及后续插件用 `<name>-v*`，各 workflow 的 `if` 条件对应）
 3. 商店候选 PR：首次需手提（`candidates/` + `publishers/` + `automation/plugin-sources.json` 注册）；**autoUpdate 注册后新版本由同步 workflow 每小时自动开 PR**
 4. 维护者审核 → Ed25519 签名 → 合并上架
 
@@ -64,10 +75,12 @@ dbx-plugin package .                   # windows-x64（本机打包）
 
 ### 商店状态
 
-- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：候选 PR [t8y2/dbx-store#680](https://github.com/t8y2/dbx-store/pull/680)（审核中），`autoUpdate` 已随 PR 注册
+- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：候选 PR [t8y2/dbx-store#680](https://github.com/t8y2/dbx-store/pull/680) **已合并**，`autoUpdate` 已注册
+- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：候选 PR [t8y2/dbx-store#702](https://github.com/t8y2/dbx-store/pull/702)（审核中，含一仓多插件注册方式问询）
 
 ## 新增插件
 
+0. **先开 `feat/<名称>` 分支**，开发全程在分支上，用户本人确认后才合并回 main（硬规矩，见发布流程「前提」）
 1. 在 `dbx-plugin-<name>/` 子目录创建插件（`dbx-plugin create`）
 2. 复制根 workflow `release-activemq.yml`，改 `working-directory`、文件名、`if` 的 tag 前缀条件
 3. 修正路径：`.dbx-store.json` 的 `icon` 按**仓库根**拼（`<子目录>/assets/...`），`manifest.source` 带 `/tree/main/<子目录>`
