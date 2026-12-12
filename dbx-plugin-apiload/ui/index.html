@@ -155,6 +155,7 @@
       <div class="header-actions">
         <button id="resultsBtn" data-i18n="btnResults" hidden>结果</button>
         <button id="historyBtn" data-i18n="btnHistory" disabled>历史</button>
+        <button id="helpBtn" data-i18n="btnHelp">帮助</button>
         <span class="status" id="statusLine" data-i18n="idle">空闲</span>
       </div>
     </header>
@@ -213,6 +214,7 @@
         <div class="modal-panel">
           <div class="modal-head">
             <h2 data-i18n="secResults">结果</h2>
+            <button class="ghost" id="resultsHelp" title="Help">?</button>
             <button class="ghost" id="resultsClose" title="Close">✕</button>
           </div>
           <section id="secResults">
@@ -237,6 +239,99 @@
             <button class="ghost" id="historyClose" title="Close">✕</button>
           </div>
           <div id="historyBody"></div>
+        </div>
+      </div>
+
+      <div id="helpOverlay" class="modal-overlay" hidden>
+        <div class="modal-panel">
+          <div class="modal-head">
+            <h2 data-i18n="helpTitle">帮助 · 参数与指标说明</h2>
+            <button class="ghost" id="helpClose" title="Close">✕</button>
+          </div>
+          <section id="secHelp">
+            <div id="helpZh">
+              <div class="sub-title">参数怎么设</div>
+              <table>
+                <thead><tr><th>参数</th><th>含义</th></tr></thead>
+                <tbody>
+                  <tr><td>虚拟用户 (VU)</td><td><b>并发数</b>：N 个 VU = N 个并发循环，发完立刻发下一个（闭环模型）。要 20 并发就填 20</td></tr>
+                  <tr><td>时长（秒）</td><td>压多久；建议 ≥30s，太短看不出劣化</td></tr>
+                  <tr><td>负载曲线</td><td><b>fixed</b>＝全程恒定；<b>ramp-up</b>＝从基线爬到峰值；<b>spike</b>＝前段尖峰后回基线；<b>peak</b>＝梯形铺满全程</td></tr>
+                  <tr><td>基线 VU / 分段</td><td>ramp-up/spike/peak 的起点与各阶段时长（秒，逗号分隔，如 10,40,10）；fixed 留空</td></tr>
+                  <tr><td>阈值 p95 / 错误率</td><td>判定红绿的门槛；留空则只展示不判定</td></tr>
+                  <tr><td>跳过 TLS 校验</td><td>仅对自签名 https；默认关</td></tr>
+                </tbody>
+              </table>
+              <div class="sub-title">实时曲线（运行中怎么看）</div>
+              <table>
+                <thead><tr><th>曲线</th><th>健康</th><th>报警</th></tr></thead>
+                <tbody>
+                  <tr><td>吞吐 RPS</td><td>快速到位后平直</td><td>越走越低＝服务在堆积</td></tr>
+                  <tr><td>延迟 p95</td><td>水平直线</td><td>随时间爬坡＝线程/连接池/GC 恶化</td></tr>
+                  <tr><td>错误率</td><td>贴 0</td><td>某时刻跳起＝开始拒请求</td></tr>
+                </tbody>
+              </table>
+              <div class="sub-title">结果值怎么读（按顺序）</div>
+              <table>
+                <thead><tr><th>#</th><th>位置</th><th>看什么</th></tr></thead>
+                <tbody>
+                  <tr><td>1</td><td>判定行</td><td>绿＝过阈值；红＋原因（p95 还是错误率超了）</td></tr>
+                  <tr><td>2</td><td>avgRPS</td><td>该并发下实际压出的吞吐</td></tr>
+                  <tr><td>3</td><td>p95 / p99</td><td><b>尾延迟</b>＝用户体验；p50 低但 p95 高＝长尾（慢查询/锁/GC）</td></tr>
+                  <tr><td>4</td><td>错误分类条</td><td>timeout＝超时、connect＝连不上、4xx/5xx＝服务报错——直接定位故障类型</td></tr>
+                  <tr><td>5</td><td>直方图形状</td><td>单峰＝稳定；右尾拖开＝长尾；双峰＝部分请求在排队</td></tr>
+                  <tr><td>6</td><td>状态码分布</td><td>200 之外有没有 4xx/5xx、各多少</td></tr>
+                  <tr><td>7</td><td>TOP 慢请求 t(s)</td><td>慢请求集中在哪个时间点＝那一刻出了事；失败样本带响应体摘录</td></tr>
+                  <tr><td>8</td><td>基线对比</td><td>与上次通过的那轮比 p95/RPS 百分比——回归检测看这里</td></tr>
+                </tbody>
+              </table>
+              <div class="sub-title">判读速查</div>
+              <p class="hint">理论 RPS 上限 ≈ VU ÷ 平均响应时间(秒)。例：20 VU ÷ 0.05s ≈ 400 RPS。<br>
+                实测 ≈ 公式值 → 瓶颈是延迟本身，服务没毛病；实测远低 → 服务端排队/限流。<br>
+                对比改代码前后：改前跑一轮（通过）→ 改后跑 → 看基线对比，p95 退步超阈值＝回归。</p>
+            </div>
+            <div id="helpEn" hidden>
+              <div class="sub-title">Parameters</div>
+              <table>
+                <thead><tr><th>Parameter</th><th>Meaning</th></tr></thead>
+                <tbody>
+                  <tr><td>Virtual users (VU)</td><td><b>The concurrency level</b>: N VUs = N closed loops, each sends the next request as soon as one finishes. Enter 20 for 20 concurrent users.</td></tr>
+                  <tr><td>Duration (s)</td><td>How long to run; 30s+ so degradation has time to show.</td></tr>
+                  <tr><td>Load profile</td><td><b>fixed</b> = constant VU; <b>ramp-up</b> = climb from base to peak; <b>spike</b> = short excursion then back to base; <b>peak</b> = trapezoid across the run.</td></tr>
+                  <tr><td>Base VU / segments</td><td>Floor and phase lengths in seconds (comma-separated, e.g. 10,40,10) for non-fixed profiles; leave empty for fixed.</td></tr>
+                  <tr><td>Thresholds p95 / error rate</td><td>Red/green verdict gates; blank = show only.</td></tr>
+                  <tr><td>Skip TLS verification</td><td>Self-signed https only; off by default.</td></tr>
+                </tbody>
+              </table>
+              <div class="sub-title">Live curves</div>
+              <table>
+                <thead><tr><th>Curve</th><th>Healthy</th><th>Alarm</th></tr></thead>
+                <tbody>
+                  <tr><td>RPS</td><td>Flat after ramp</td><td>Declining = server queueing</td></tr>
+                  <tr><td>p95 latency</td><td>Flat line</td><td>Climbing = pool/GC degradation</td></tr>
+                  <tr><td>Error rate</td><td>Near zero</td><td>Sudden jump = rejections begin</td></tr>
+                </tbody>
+              </table>
+              <div class="sub-title">Reading the results (in order)</div>
+              <table>
+                <thead><tr><th>#</th><th>Where</th><th>What it tells you</th></tr></thead>
+                <tbody>
+                  <tr><td>1</td><td>Verdict</td><td>Green = thresholds met; red names which gate failed.</td></tr>
+                  <tr><td>2</td><td>avgRPS</td><td>Throughput actually achieved at this concurrency.</td></tr>
+                  <tr><td>3</td><td>p95 / p99</td><td><b>Tail latency</b> = user experience; low p50 + high p95 = long tail (slow queries/locks/GC).</td></tr>
+                  <tr><td>4</td><td>Error breakdown</td><td>timeout / connect / 4xx / 5xx — names the failure type.</td></tr>
+                  <tr><td>5</td><td>Histogram shape</td><td>Single peak = stable; right tail = long tail; bimodal = some requests queueing.</td></tr>
+                  <tr><td>6</td><td>Status codes</td><td>Any non-200, and how many.</td></tr>
+                  <tr><td>7</td><td>TOP slow t(s)</td><td>When the slow ones happened = when it broke; failure samples carry a body excerpt.</td></tr>
+                  <tr><td>8</td><td>Baseline diff</td><td>p95/RPS % vs the last passing run — regression check.</td></tr>
+                </tbody>
+              </table>
+              <div class="sub-title">Rule of thumb</div>
+              <p class="hint">Theoretical RPS ≈ VU ÷ avg latency(s). Example: 20 VU ÷ 0.05s ≈ 400 RPS.<br>
+                Observed ≈ theory → latency-bound, the server is fine; far below → server-side queueing or limits.<br>
+                Before/after a code change: run once (pass) → change → run again → baseline diff, p95 regressions past the gate = regression.</p>
+            </div>
+          </section>
         </div>
       </div>
     </main>
@@ -275,7 +370,8 @@
           cRps: "吞吐 RPS", cP95: "延迟 p95 (ms)", cErr: "错误率 (%)",
           secResults: "结果", histTitle: "延迟直方图（对数分桶）", errTitle: "错误分类",
           statusTitle: "状态码分布", secHistory: "历史（最近 20 次）",
-          btnResults: "结果", btnHistory: "历史",
+          btnResults: "结果", btnHistory: "历史", btnHelp: "帮助",
+          helpTitle: "帮助 · 参数与指标说明",
           cfTitle: "确认发起压测？", cfTargets: "目标：", cfTls: "注意：已勾选跳过 TLS 证书校验（-k），流量将明文信任目标证书。",
           cfConsent: "我确认对上述目标拥有压测授权，仅测试我有权测试的服务。",
           cancel: "取消", confirmStart: "确认并开始",
@@ -293,7 +389,8 @@
           cRps: "Throughput RPS", cP95: "Latency p95 (ms)", cErr: "Error rate (%)",
           secResults: "Results", histTitle: "Latency histogram (log buckets)", errTitle: "Error breakdown",
           statusTitle: "Status distribution", secHistory: "History (last 20)",
-          btnResults: "Results", btnHistory: "History",
+          btnResults: "Results", btnHistory: "History", btnHelp: "Help",
+          helpTitle: "Help · Parameters & metrics",
           cfTitle: "Start load test?", cfTargets: "Targets:", cfTls: "Warning: TLS verification is disabled (-k) for the selected requests.",
           cfConsent: "I have authorization to load-test these targets and only test services I own.",
           cancel: "Cancel", confirmStart: "Start",
@@ -316,6 +413,10 @@
           if (el.id === "runHint" && requests.length) return;
           el.textContent = t(el.dataset.i18n);
         });
+        const zh = lang === "zh";
+        const helpZh = document.getElementById("helpZh");
+        const helpEn = document.getElementById("helpEn");
+        if (helpZh && helpEn) { helpZh.hidden = !zh; helpEn.hidden = zh; }
       }
 
       // ---------- state ----------
@@ -1082,13 +1183,18 @@
       };
       bindBackdropClose("resultsOverlay");
       bindBackdropClose("historyOverlay");
+      bindBackdropClose("helpOverlay");
       $("historyBtn").addEventListener("click", () => { $("historyOverlay").hidden = false; });
       $("historyClose").addEventListener("click", () => { $("historyOverlay").hidden = true; });
       $("resultsClose").addEventListener("click", () => { $("resultsOverlay").hidden = true; });
       $("resultsBtn").addEventListener("click", () => { $("resultsOverlay").hidden = false; });
+      $("helpBtn").addEventListener("click", () => { $("helpOverlay").hidden = false; });
+      $("helpClose").addEventListener("click", () => { $("helpOverlay").hidden = true; });
+      $("resultsHelp").addEventListener("click", () => { $("helpOverlay").hidden = false; });
       document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") return;
-        if (!$("resultsOverlay").hidden) $("resultsOverlay").hidden = true;
+        if (!$("helpOverlay").hidden) $("helpOverlay").hidden = true;
+        else if (!$("resultsOverlay").hidden) $("resultsOverlay").hidden = true;
         else if (!$("historyOverlay").hidden) $("historyOverlay").hidden = true;
       });
 
