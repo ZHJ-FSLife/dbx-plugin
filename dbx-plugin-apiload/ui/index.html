@@ -31,6 +31,10 @@
       /* modal panels (results / history): the page stays one screen, detail scrolls inside */
       .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 60; }
       .modal-overlay[hidden] { display: none; }
+      /* stack order: history (60) < results (61) < help (62) — closing results
+         reveals the history list it was opened from */
+      #resultsOverlay { z-index: 61; }
+      #helpOverlay { z-index: 62; }
       .modal-panel {
         width: min(940px, 94vw); max-height: 88vh;
         display: flex; flex-direction: column; overflow: hidden;
@@ -997,7 +1001,8 @@
         if (running) return; // do not clobber the live run view
         const entry = history[index];
         if (!entry || !entry.summary) return;
-        $("historyOverlay").hidden = true;
+        // keep the history list open underneath; results stacks on top (z-index)
+        // so closing results returns to the list for the next pick
         renderResults(entry.summary, { fromHistory: entry.ts });
       }
 
