@@ -258,9 +258,21 @@
           stopFirst: "A run is in progress; stop it first", storageOff: "Host does not support storage; history will not persist",
         },
       };
-      const lang = (dbx && dbx.locale || navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+      const lang0 = (dbx && dbx.locale || navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+      let lang = lang0;
       const t = (key) => (I18N[lang][key] ?? I18N.zh[key] ?? key);
-      document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+      // Re-read the live locale and re-apply static strings. Called after
+      // dbx.ready (locale is only trustworthy then) and on every env message
+      // so switching the host language takes effect immediately.
+      function applyI18n() {
+        lang = (dbx && dbx.locale || navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          // do not clobber live text that is not static copy
+          if (el.id === "statusLine" && running) return;
+          if (el.id === "runHint" && requests.length) return;
+          el.textContent = t(el.dataset.i18n);
+        });
+      }
 
       // ---------- state ----------
       let requests = [];          // parsed scenario
@@ -568,6 +580,7 @@
 
       // ---------- events (onEvent: apiload.tick / apiload.finished) ----------
       function onBackendEvent(m) {
+        if (m && m.type === "env") { applyI18n(); return; } // live language switch
         if (m.method === "apiload.tick") onTick(m.params);
         else if (m.method === "apiload.finished") onFinish(m.params);
       }
@@ -951,6 +964,7 @@
           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") parseAll();
         });
         await dbx.ready;
+        applyI18n(); // locale is delivered with init/env; only trust it after ready
         // restore any run already in progress (status recovery)
         try {
           const status = await dbx.invoke("apiload/status", {}, { timeoutMs: 8000 });
