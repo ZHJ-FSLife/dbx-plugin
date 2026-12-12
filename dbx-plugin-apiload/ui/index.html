@@ -47,6 +47,7 @@
         border-bottom: 1px solid var(--color-border, #d4d4d8);
       }
       .modal-head h2 { margin: 0; }
+      .head-actions { display: flex; gap: 4px; align-items: center; }
       .modal-panel > section,
       .modal-panel > #historyBody {
         flex: 1 1 auto; min-height: 0; overflow: auto;
@@ -214,8 +215,10 @@
         <div class="modal-panel">
           <div class="modal-head">
             <h2 data-i18n="secResults">结果</h2>
-            <button class="ghost" id="resultsHelp" title="Help">?</button>
-            <button class="ghost" id="resultsClose" title="Close">✕</button>
+            <div class="head-actions">
+              <button class="ghost" id="resultsHelp" title="Help">?</button>
+              <button class="ghost" id="resultsClose" title="Close">✕</button>
+            </div>
           </div>
           <section id="secResults">
         <div id="verdict" class="verdict"></div>
