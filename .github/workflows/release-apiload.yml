@@ -1,0 +1,23 @@
+name: Release DBX plugin (API Load Test)
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Monorepo second plugin: prefixed tag required (see AGENTS.md).
+    if: ${{ startsWith(github.event.release.tag_name, 'apiload-v') }}
+    uses: t8y2/dbx/.github/workflows/plugin-release-reusable.yml@plugin-cli-v0.1.11
+    with:
+      release-tag: ${{ github.event.release.tag_name }}
+      working-directory: dbx-plugin-apiload
+      package-command: dbx-plugin package .
+      package-path: dist/*.dbxp
+      metadata-path: dist/*.artifact.json
+      plugin-cli-version: 0.1.11
+      go-version: "1.22.x"
+      rust-toolchain: ""

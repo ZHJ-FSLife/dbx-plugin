@@ -149,7 +149,8 @@ UI 收到后渲染结果页并写 storage。
 - 事件带宽：1Hz × ~300B ≈ 可忽略；若 P1 加直方图预览可 2Hz 封顶
 - Sidecar 版本：复用 Activemq `backend/version.go` 模式（启动读包内 manifest.json）+ 单测守护，
   避免 v0.1.1 拒载事故重演（dbx-plugin-dev skill「发版前必查」）
-- `host.workbench` 权限是否必需：⚠️对照 manifest.md 核实（Activemq 为 `[]` 过审），M2 前升档
+- `host.workbench` 权限：**已实测不需要**——manifest 仅 `host.events`+`host.storage`，
+  工作台在 DBX 客户端与开发宿主均正常渲染（2026-12-12 用户验收），与 Activemq 先例一致，⚠️ 关闭
 
 ## 版本历史
 
@@ -160,3 +161,5 @@ UI 收到后渲染结果页并写 storage。
   容量升档：回环实测 88,384 RPS（TestCapacitySmoke）。
 - v0.1.2（2026-12-12）：历史存储改存完整 summary（点行回看详情），原纯摘要方案取消；
   trimSummary + 180KB 体积预算按量裁剪；基线回看排除自身。
+- v0.1.3（2026-12-12）：M4 收尾——`host.workbench` ⚠️ 升档为实测不需要；
+  发布 workflow（`apiload-v` 前缀）、PR 披露预写（PR-DISCLOSURE.md）、README/icon 定稿。

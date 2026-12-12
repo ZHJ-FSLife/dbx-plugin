@@ -122,3 +122,7 @@ when_to_use: |
 - v0.1.1（2026-12-12）：M1 实现后契约修正——事件 API 实为 `onEvent`（`onHostEvent` 是宿主
   观测总线，混淆）；图表改手写 canvas（零依赖，弃 uPlot 决策）；profileParams 移除 peakVU
   （vu 即峰值）。
+- v0.1.2（2026-12-12）：M2-M4 交付与验收反馈迭代——语言改 env 驱动实时切换、深色主题
+  token 兜底链、历史详情回看（完整 summary 存储）、结果/历史/帮助弹窗化（flex 固定头）、
+  sticky→真固定修正、帮助双语说明书；发布侧补齐 release-apiload.yml（apiload-v 前缀）、
+  PR-DISCLOSURE.md 八段预写、README/icon；`host.workbench` ⚠️ 实测关闭。
