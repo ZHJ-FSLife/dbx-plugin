@@ -625,9 +625,23 @@
         return (Math.round(n * 100) / 100).toLocaleString();
       }
 
-      function renderResults(s) {
+      function renderResults(s, opts) {
         lastSummary = s;
         $("secResults").hidden = false;
+        let histBadge = document.getElementById("histBadge");
+        if (!histBadge) {
+          histBadge = document.createElement("div");
+          histBadge.id = "histBadge";
+          histBadge.className = "baseline";
+          $("verdict").parentNode.insertBefore(histBadge, $("verdict"));
+        }
+        if (opts && opts.fromHistory) {
+          histBadge.hidden = false;
+          histBadge.textContent = (lang === "zh" ? "正在查看历史详情 · " : "Viewing history · ") +
+            new Date(opts.fromHistory).toLocaleString();
+        } else {
+          histBadge.hidden = true;
+        }
         const v = $("verdict");
         const reasons = [];
         if (s.thresholds.p95Pass === false) reasons.push(`p95 ${s.p95}ms > ${s.thresholds.p95MsGiven}ms`);
@@ -692,7 +706,7 @@
         });
 
         renderTopTables(s);
-        renderBaseline(s);
+        renderBaseline(s, opts && opts.fromHistory);
         $("secResults").scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
@@ -755,18 +769,31 @@
         renderHistory();
       }
 
+      // Full summaries (histogram + top samples with body excerpts) run
+      // ~8-10KB each; host.storage caps a single value at 256KiB, so entries
+      // are trimmed per-run and the list drops the oldest until under budget.
+      function trimSummary(s) {
+        const copy = JSON.parse(JSON.stringify(s));
+        copy.topFail = (copy.topFail || []).map((x) => ({ ...x, bodyExcerpt: (x.bodyExcerpt || "").slice(0, 256) }));
+        if (JSON.stringify(copy).length > 12000) {
+          copy.topFail = copy.topFail.map((x) => ({ ...x, bodyExcerpt: "" }));
+          copy.topSlow = (copy.topSlow || []).slice(0, 5);
+        }
+        return copy;
+      }
+
+      const HISTORY_BUDGET = 180000; // serialized bytes, headroom under the 256KiB cap
       async function saveRun(s) {
         if (!(dbx.capabilities && dbx.capabilities.storage)) return;
         const entry = {
           ts: Date.now(),
-          target: sanitizeTarget((pendingStart && pendingStart.requests[0]?.url) || lastTarget || ""),
-          peakVU: s.peakVU, durationSec: s.durationSec, profile: s.profile,
-          p95: s.p95, avgRps: s.avgRPS,
-          errPct: s.sent ? Math.round(s.errors / s.sent * 10000) / 100 : 0,
-          pass: s.thresholds.pass,
+          target: sanitizeTarget(lastTarget || ""),
+          summary: trimSummary(s),
         };
         history.unshift(entry);
-        history = history.slice(0, 20);
+        while (history.length > 1 && (history.length > 20 || JSON.stringify(history).length > HISTORY_BUDGET)) {
+          history.pop();
+        }
         try { await dbx.storage.set(HISTORY_KEY, history); } catch { /* non-fatal */ }
         renderHistory();
       }
@@ -782,12 +809,26 @@
         const table = document.createElement("table");
         table.innerHTML = `<thead><tr><th>time</th><th>target</th><th>profile</th><th class="num">VU×s</th><th class="num">p95</th><th class="num">RPS</th><th class="num">err%</th><th>verdict</th></tr></thead><tbody></tbody>`;
         const tbody = table.querySelector("tbody");
-        history.forEach((h) => {
+        history.forEach((entry, index) => {
+          const s = entry.summary; // legacy flat entries have no summary
           const tr = document.createElement("tr");
+          if (s) {
+            tr.style.cursor = "pointer";
+            tr.title = lang === "zh" ? "点击查看完整详情" : "Click to view full details";
+            tr.addEventListener("click", () => showHistoryDetail(index));
+          }
+          const errPct = s && s.sent
+            ? Math.round(s.errors / s.sent * 10000) / 100
+            : (entry.errPct ?? 0);
           const cells = [
-            new Date(h.ts).toLocaleString(),
-            h.target, h.profile, `${h.peakVU}×${h.durationSec}`,
-            h.p95, h.avgRps, h.errPct, h.pass ? "✓" : "✗",
+            new Date(entry.ts).toLocaleString(),
+            entry.target,
+            s ? s.profile : entry.profile,
+            s ? `${s.peakVU}×${s.durationSec}` : `${entry.peakVU}×${entry.durationSec}`,
+            s ? s.p95 : entry.p95,
+            s ? s.avgRPS : entry.avgRps,
+            errPct,
+            s ? (s.thresholds.pass ? "✓" : "✗") : (entry.pass ? "✓" : "✗"),
           ];
           cells.forEach((val, i) => {
             const td = document.createElement("td");
@@ -801,9 +842,22 @@
         box.appendChild(table);
       }
 
-      function renderBaseline(s) {
+      // Re-render the full results view from a stored summary — same pipeline
+      // as the live finished event (verdict, histogram, errors, top samples).
+      function showHistoryDetail(index) {
+        if (running) return; // do not clobber the live run view
+        const entry = history[index];
+        if (!entry || !entry.summary) return;
+        renderResults(entry.summary, { fromHistory: entry.ts });
+      }
+
+      function renderBaseline(s, viewedTs) {
         const box = $("baseline");
-        const baseline = history.find((h) => h.pass);
+        const baselineEntry = history.find((e) =>
+          e.summary && e.summary.thresholds && e.summary.thresholds.pass && e.ts !== viewedTs);
+        const baseline = baselineEntry
+          ? { ts: baselineEntry.ts, p95: baselineEntry.summary.p95, avgRps: baselineEntry.summary.avgRPS }
+          : null;
         if (!baseline || !s.sent) { box.hidden = true; return; }
         const deltaPct = (now, before) => before ? Math.round((now - before) / before * 1000) / 10 : null;
         const p95d = deltaPct(s.p95, baseline.p95);

@@ -123,18 +123,21 @@ UI 收到后渲染结果页并写 storage。
 ## 7. 历史存储 schema（`决策`）
 
 ```jsonc
-// host.storage key: "runs"（单值 JSON 数组，上限 20 条，超出 shift 最旧）
+// host.storage key: "runs"（单值 JSON 数组；条数≤20 且序列化≤180KB，超出丢最旧）
 {
-  "runId": "...", "ts": 1733600000,
-  "target": "https://api.example.com/orders",   // 展示用；不含凭据
-  "vu": 100, "durationSec": 60, "profile": "ramp-up",
-  "summary": { "rps": 4270, "p95": 63, "p99": 140, "errPct": 0.03 },
-  "thresholds": { "p95Ms": 200, "errorRatePct": 1 }, "pass": true
+  "ts": 1733600000,
+  "target": "https://api.example.com/orders",   // 展示用；剥 query/userinfo，不含凭据
+  "summary": { /* 完整 finishSummary：thresholds/histogram/topSlow/topFail/statusCounts… */ }
 }
 ```
 
-- 体积预算：20 条 × ~0.5KB ≈ 10KB ≪ 单值 256KiB 限额
-- 基线对比 = 取最近一条 `pass:true` 的 summary 做 diff（对标 Postman last good baseline）
+- 单条完整 summary ≈ 8–10KB（直方图桶 + TOP 样本含响应体截断）；`trimSummary` 先把
+  `bodyExcerpt` 截到 256B，仍 >12KB 则去 excerpt、TOP 慢砍到 5 条
+- 预算：整体序列化 ≤180KB（单值 256KiB 限额留余量），超预算从最旧丢——
+  **按体积裁剪，不只按条数**（旧扁平摘要条目兼容读取，无详情可点）
+- 历史行点击 → 用存储的 summary 重跑 `renderResults` 全管线（与 finished 事件同一条
+  渲染路径），带"正在查看历史详情"徽标，运行中禁止切换
+- 基线对比 = 最近一条 `thresholds.pass` 的条目（回看历史时排除自身）
 
 ## 8. 容量与版本
 
@@ -155,3 +158,5 @@ UI 收到后渲染结果页并写 storage。
 - v0.1.1（2026-12-12）：M1 实现后修正——事件 API 改 `onEvent`（原 onHostEvent 为宿主观测
   总线，误用）；profileParams 移除 peakVU（vu 即峰值）；spike/peak 默认分段定稿；
   容量升档：回环实测 88,384 RPS（TestCapacitySmoke）。
+- v0.1.2（2026-12-12）：历史存储改存完整 summary（点行回看详情），原纯摘要方案取消；
+  trimSummary + 180KB 体积预算按量裁剪；基线回看排除自身。
