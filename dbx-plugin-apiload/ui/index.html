@@ -24,9 +24,23 @@
       }
       header .brand { font-weight: 700; font-size: 14px; }
       header .status {
-        margin-left: auto; font-size: 12px; opacity: .75;
+        font-size: 12px; opacity: .75;
         font-variant-numeric: tabular-nums;
       }
+      .header-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+      /* modal panels (results / history): the page stays one screen, detail scrolls inside */
+      .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 60; }
+      .modal-overlay[hidden] { display: none; }
+      .modal-panel {
+        width: min(940px, 94vw); max-height: 88vh; overflow: auto;
+        background: var(--color-background, #fff);
+        border: 1px solid var(--color-border, #d4d4d8); border-radius: 12px;
+        padding: 16px 18px; box-shadow: 0 24px 80px rgba(0,0,0,.25);
+      }
+      .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+      .modal-head h2 { margin: 0; }
+      .modal-panel section { border: 0; padding: 0; background: transparent; }
+      button.ghost { border: 0; background: transparent; font-size: 16px; padding: 2px 8px; }
       header .status.running { color: #2563eb; opacity: 1; font-weight: 600; }
       main { max-width: 980px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
       section {
@@ -126,7 +140,11 @@
   <body>
     <header>
       <span class="brand" data-i18n="brand">API 压测</span>
-      <span class="status" id="statusLine" data-i18n="idle">空闲</span>
+      <div class="header-actions">
+        <button id="resultsBtn" data-i18n="btnResults" hidden>结果</button>
+        <button id="historyBtn" data-i18n="btnHistory" disabled>历史</button>
+        <span class="status" id="statusLine" data-i18n="idle">空闲</span>
+      </div>
     </header>
     <main>
       <section id="secScenario">
@@ -179,8 +197,13 @@
         </div>
       </section>
 
-      <section id="secResults" hidden>
-        <h2 data-i18n="secResults">结果</h2>
+      <div id="resultsOverlay" class="modal-overlay" hidden>
+        <div class="modal-panel">
+          <div class="modal-head">
+            <h2 data-i18n="secResults">结果</h2>
+            <button class="ghost" id="resultsClose" title="Close">✕</button>
+          </div>
+          <section id="secResults">
         <div id="verdict" class="verdict"></div>
         <div class="stats" id="stats"></div>
         <div class="sub-title" data-i18n="histTitle">延迟直方图（对数分桶）</div>
@@ -191,12 +214,19 @@
         <div id="statusCounts" class="chips"></div>
         <div id="topTables" class="grid cols-3" style="margin-top:10px"></div>
         <div class="baseline" id="baseline" hidden></div>
-      </section>
+          </section>
+        </div>
+      </div>
 
-      <section id="secHistory" hidden>
-        <h2 data-i18n="secHistory">历史（最近 20 次）</h2>
-        <div id="historyBody"></div>
-      </section>
+      <div id="historyOverlay" class="modal-overlay" hidden>
+        <div class="modal-panel">
+          <div class="modal-head">
+            <h2 data-i18n="secHistory">历史（最近 20 次）</h2>
+            <button class="ghost" id="historyClose" title="Close">✕</button>
+          </div>
+          <div id="historyBody"></div>
+        </div>
+      </div>
     </main>
 
     <div id="overlay" hidden>
@@ -233,6 +263,7 @@
           cRps: "吞吐 RPS", cP95: "延迟 p95 (ms)", cErr: "错误率 (%)",
           secResults: "结果", histTitle: "延迟直方图（对数分桶）", errTitle: "错误分类",
           statusTitle: "状态码分布", secHistory: "历史（最近 20 次）",
+          btnResults: "结果", btnHistory: "历史",
           cfTitle: "确认发起压测？", cfTargets: "目标：", cfTls: "注意：已勾选跳过 TLS 证书校验（-k），流量将明文信任目标证书。",
           cfConsent: "我确认对上述目标拥有压测授权，仅测试我有权测试的服务。",
           cancel: "取消", confirmStart: "确认并开始",
@@ -250,6 +281,7 @@
           cRps: "Throughput RPS", cP95: "Latency p95 (ms)", cErr: "Error rate (%)",
           secResults: "Results", histTitle: "Latency histogram (log buckets)", errTitle: "Error breakdown",
           statusTitle: "Status distribution", secHistory: "History (last 20)",
+          btnResults: "Results", btnHistory: "History",
           cfTitle: "Start load test?", cfTargets: "Targets:", cfTls: "Warning: TLS verification is disabled (-k) for the selected requests.",
           cfConsent: "I have authorization to load-test these targets and only test services I own.",
           cancel: "Cancel", confirmStart: "Start",
@@ -566,7 +598,7 @@
         lastErrors = 0; lastSent = 0; lastTick = null;
         $("startBtn").hidden = true;
         $("stopBtn").hidden = false; $("stopBtn").disabled = false;
-        $("secResults").hidden = true;
+        $("resultsOverlay").hidden = true;
         $("statusLine").classList.add("running");
         $("statusLine").textContent = t("running") + " …";
       }
@@ -627,7 +659,8 @@
 
       function renderResults(s, opts) {
         lastSummary = s;
-        $("secResults").hidden = false;
+        $("resultsOverlay").hidden = false;
+        $("resultsBtn").hidden = false;
         let histBadge = document.getElementById("histBadge");
         if (!histBadge) {
           histBadge = document.createElement("div");
@@ -707,7 +740,6 @@
 
         renderTopTables(s);
         renderBaseline(s, opts && opts.fromHistory);
-        $("secResults").scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
       function renderTopTables(s) {
@@ -801,10 +833,11 @@
       let lastTarget = "";
       function renderHistory() {
         const box = $("historyBody");
+        $("historyBtn").disabled = !history.length;
         if (!history.length) {
-          $("secHistory").hidden = true; return;
+          box.innerHTML = "";
+          return;
         }
-        $("secHistory").hidden = false;
         box.innerHTML = "";
         const table = document.createElement("table");
         table.innerHTML = `<thead><tr><th>time</th><th>target</th><th>profile</th><th class="num">VU×s</th><th class="num">p95</th><th class="num">RPS</th><th class="num">err%</th><th>verdict</th></tr></thead><tbody></tbody>`;
@@ -848,6 +881,7 @@
         if (running) return; // do not clobber the live run view
         const entry = history[index];
         if (!entry || !entry.summary) return;
+        $("historyOverlay").hidden = true;
         renderResults(entry.summary, { fromHistory: entry.ts });
       }
 
@@ -889,7 +923,7 @@
       // Canvas reads theme colors at draw time, so a theme switch must repaint
       // whatever is on screen (env message fires on appearance change).
       function redrawForTheme() {
-        if (!$('secResults').hidden && lastSummary) {
+        if (!$("resultsOverlay").hidden && lastSummary) {
           drawHistogram($("histogram"), lastSummary.histogram || []);
         }
         if (live.rps.length > 1) {
@@ -1024,6 +1058,17 @@
         if (v >= 1000) return (Math.round(v / 100) / 10) + "s";
         return String(Math.round(v * 10) / 10);
       }
+
+      // ---------- modals (results / history) ----------
+      $("historyBtn").addEventListener("click", () => { $("historyOverlay").hidden = false; });
+      $("historyClose").addEventListener("click", () => { $("historyOverlay").hidden = true; });
+      $("resultsClose").addEventListener("click", () => { $("resultsOverlay").hidden = true; });
+      $("resultsBtn").addEventListener("click", () => { $("resultsOverlay").hidden = false; });
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (!$("resultsOverlay").hidden) $("resultsOverlay").hidden = true;
+        else if (!$("historyOverlay").hidden) $("historyOverlay").hidden = true;
+      });
 
       // ---------- boot ----------
       async function boot() {
