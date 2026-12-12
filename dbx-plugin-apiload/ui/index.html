@@ -37,7 +37,13 @@
         border: 1px solid var(--color-border, #d4d4d8); border-radius: 12px;
         padding: 16px 18px; box-shadow: 0 24px 80px rgba(0,0,0,.25);
       }
-      .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+      .modal-head {
+        position: sticky; top: 0; z-index: 2;
+        display: flex; align-items: center; justify-content: space-between;
+        margin: -16px -18px 10px; padding: 12px 18px;
+        background: var(--color-background, #fff);
+        border-bottom: 1px solid var(--color-border, #d4d4d8);
+      }
       .modal-head h2 { margin: 0; }
       .modal-panel section { border: 0; padding: 0; background: transparent; }
       button.ghost { border: 0; background: transparent; font-size: 16px; padding: 2px 8px; }
@@ -1060,6 +1066,16 @@
       }
 
       // ---------- modals (results / history) ----------
+      // Backdrop click closes (target === overlay means the panel was not hit).
+      // The confirm dialog intentionally does NOT close on backdrop: the safety
+      // confirmation requires an explicit button press.
+      const bindBackdropClose = (id) => {
+        $(id).addEventListener("click", (e) => {
+          if (e.target === $(id)) $(id).hidden = true;
+        });
+      };
+      bindBackdropClose("resultsOverlay");
+      bindBackdropClose("historyOverlay");
       $("historyBtn").addEventListener("click", () => { $("historyOverlay").hidden = false; });
       $("historyClose").addEventListener("click", () => { $("historyOverlay").hidden = true; });
       $("resultsClose").addEventListener("click", () => { $("resultsOverlay").hidden = true; });
