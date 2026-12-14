@@ -227,6 +227,12 @@
           <section id="secResults">
         <div id="verdict" class="verdict"></div>
         <div class="stats" id="stats"></div>
+        <div class="sub-title" data-i18n="chartsTitle">运行曲线（吞吐 / 延迟 / 错误率）</div>
+        <div class="grid cols-3" id="resCharts">
+          <div class="chart"><div class="title"><span data-i18n="cRps">吞吐 RPS</span></div><canvas id="resChartRps"></canvas></div>
+          <div class="chart"><div class="title"><span data-i18n="cP95">延迟 p95 (ms)</span></div><canvas id="resChartP95"></canvas></div>
+          <div class="chart"><div class="title"><span data-i18n="cErr">错误率 (%)</span></div><canvas id="resChartErr"></canvas></div>
+        </div>
         <div class="sub-title" data-i18n="histTitle">延迟直方图（对数分桶）</div>
         <canvas id="histogram"></canvas>
         <div class="sub-title" data-i18n="errTitle">错误分类</div>
@@ -375,7 +381,7 @@
           fErr: "阈值 错误率 ≤ %（空=不判）", fInsecure: "跳过 TLS 校验（-k）",
           secRun: "运行", start: "开始压测", stop: "停止", runHint: "先解析 curl，再开始",
           cRps: "吞吐 RPS", cP95: "延迟 p95 (ms)", cErr: "错误率 (%)",
-          secResults: "结果", histTitle: "延迟直方图（对数分桶）", errTitle: "错误分类",
+          secResults: "结果", chartsTitle: "运行曲线（吞吐 / 延迟 / 错误率）", histTitle: "延迟直方图（对数分桶）", errTitle: "错误分类",
           statusTitle: "状态码分布", secHistory: "历史（最近 20 次）",
           btnResults: "结果", btnHistory: "历史", btnHelp: "帮助", copyCurl: "复制 curl",
           helpTitle: "帮助 · 参数与指标说明",
@@ -394,7 +400,7 @@
           fErr: "Threshold error rate ≤ % (blank = off)", fInsecure: "Skip TLS verification (-k)",
           secRun: "Run", start: "Start load test", stop: "Stop", runHint: "Parse a curl command first",
           cRps: "Throughput RPS", cP95: "Latency p95 (ms)", cErr: "Error rate (%)",
-          secResults: "Results", histTitle: "Latency histogram (log buckets)", errTitle: "Error breakdown",
+          secResults: "Results", chartsTitle: "Run charts (throughput / latency / error rate)", histTitle: "Latency histogram (log buckets)", errTitle: "Error breakdown",
           statusTitle: "Status distribution", secHistory: "History (last 20)",
           btnResults: "Results", btnHistory: "History", btnHelp: "Help", copyCurl: "Copy curl",
           helpTitle: "Help · Parameters & metrics",
@@ -849,6 +855,10 @@
         drawLine($("chartRps"), series.rps, { color: "#3b82f6" });
         drawLine($("chartP95"), series.p95, { color: "#f59e0b", threshold: (s.thresholds && s.thresholds.p95MsGiven) || null });
         drawLine($("chartErr"), series.err, { color: "#ef4444" });
+        // The results modal covers the main-page charts, so mirror them inside the panel.
+        drawLine($("resChartRps"), series.rps, { color: "#3b82f6" });
+        drawLine($("resChartP95"), series.p95, { color: "#f59e0b", threshold: (s.thresholds && s.thresholds.p95MsGiven) || null });
+        drawLine($("resChartErr"), series.err, { color: "#ef4444" });
 
         const breakdown = s.errBreakdown || {};
         const maxErr = Math.max(1, ...Object.values(breakdown));
@@ -996,15 +1006,18 @@
         };
         const curlText = lastCurlText || scenarioCurl();
         if (curlText) entry.curl = curlText;
-        // Keep the per-entry size in check: shrink series, then drop it, before
-        // touching the summary (which trimSummary already caps).
-        if (JSON.stringify(entry).length > 12000) {
+        // trimSummary already lets summary reach 12KB, so a blanket 12KB total cap
+        // would delete series on every non-trivial run. Give the series its own
+        // budget under a 22KB per-entry ceiling (HISTORY_BUDGET=180KB still keeps
+        // ~8 entries) and derive the point cap from that budget.
+        const seriesBudget = Math.max(0, 22000 - JSON.stringify(entry).length);
+        if (seriesBudget >= 1500) {
+          const cap = Math.max(30, Math.floor(seriesBudget / 64)); // ~64B per point across 3 series
           entry.series = {
-            rps: downsample(live.rps, 50),
-            p95: downsample(live.p95, 50),
-            err: downsample(live.err, 50),
+            rps: downsample(live.rps, cap),
+            p95: downsample(live.p95, cap),
+            err: downsample(live.err, cap),
           };
-          if (JSON.stringify(entry).length > 12000) delete entry.series;
         }
         history.unshift(entry);
         while (history.length > 1 && (history.length > 20 || JSON.stringify(history).length > HISTORY_BUDGET)) {
