@@ -227,6 +227,12 @@
           <section id="secResults">
         <div id="verdict" class="verdict"></div>
         <div class="stats" id="stats"></div>
+        <div class="sub-title" data-i18n="chartsTitle">运行曲线（吞吐 / 延迟 / 错误率）</div>
+        <div class="grid cols-3" id="resCharts">
+          <div class="chart"><div class="title"><span data-i18n="cRps">吞吐 RPS</span></div><canvas id="resChartRps"></canvas></div>
+          <div class="chart"><div class="title"><span data-i18n="cP95">延迟 p95 (ms)</span></div><canvas id="resChartP95"></canvas></div>
+          <div class="chart"><div class="title"><span data-i18n="cErr">错误率 (%)</span></div><canvas id="resChartErr"></canvas></div>
+        </div>
         <div class="sub-title" data-i18n="histTitle">延迟直方图（对数分桶）</div>
         <canvas id="histogram"></canvas>
         <div class="sub-title" data-i18n="errTitle">错误分类</div>
@@ -369,15 +375,15 @@
       const I18N = {
         zh: {
           brand: "API 压测", idle: "空闲", secScenario: "场景 · 粘贴 curl 命令",
-          parse: "解析", parseHint: "支持 -X / -d / -H / -u / -k / -b / --url；多条 curl 按顺序组成场景",
+          parse: "解析", parseHint: "支持 -X / -d / -H / -u / -k / -b / --url；多条 curl 按顺序组成场景；未识别的参数自动忽略",
           secLoad: "负载与阈值", fVU: "虚拟用户 (VU)", fDur: "时长（秒）", fProfile: "负载曲线",
           fBase: "基线 VU", fSeg: "分段（秒，可空）", fP95: "阈值 p95 ≤ ms（空=不判）",
           fErr: "阈值 错误率 ≤ %（空=不判）", fInsecure: "跳过 TLS 校验（-k）",
           secRun: "运行", start: "开始压测", stop: "停止", runHint: "先解析 curl，再开始",
           cRps: "吞吐 RPS", cP95: "延迟 p95 (ms)", cErr: "错误率 (%)",
-          secResults: "结果", histTitle: "延迟直方图（对数分桶）", errTitle: "错误分类",
+          secResults: "结果", chartsTitle: "运行曲线（吞吐 / 延迟 / 错误率）", histTitle: "延迟直方图（对数分桶）", errTitle: "错误分类",
           statusTitle: "状态码分布", secHistory: "历史（最近 20 次）",
-          btnResults: "结果", btnHistory: "历史", btnHelp: "帮助",
+          btnResults: "结果", btnHistory: "历史", btnHelp: "帮助", copyCurl: "复制 curl",
           helpTitle: "帮助 · 参数与指标说明",
           cfTitle: "确认发起压测？", cfTargets: "目标：", cfTls: "注意：已勾选跳过 TLS 证书校验（-k），流量将明文信任目标证书。",
           cfConsent: "我确认对上述目标拥有压测授权，仅测试我有权测试的服务。",
@@ -388,15 +394,15 @@
         },
         en: {
           brand: "API Load Test", idle: "Idle", secScenario: "Scenario · paste a curl command",
-          parse: "Parse", parseHint: "Supports -X / -d / -H / -u / -k / -b / --url; multiple curl commands form a sequence",
+          parse: "Parse", parseHint: "Supports -X / -d / -H / -u / -k / -b / --url; multiple curl commands form a sequence; unrecognized flags are ignored",
           secLoad: "Load & thresholds", fVU: "Virtual users (VU)", fDur: "Duration (s)", fProfile: "Load profile",
           fBase: "Base VU", fSeg: "Segments (s, optional)", fP95: "Threshold p95 ≤ ms (blank = off)",
           fErr: "Threshold error rate ≤ % (blank = off)", fInsecure: "Skip TLS verification (-k)",
           secRun: "Run", start: "Start load test", stop: "Stop", runHint: "Parse a curl command first",
           cRps: "Throughput RPS", cP95: "Latency p95 (ms)", cErr: "Error rate (%)",
-          secResults: "Results", histTitle: "Latency histogram (log buckets)", errTitle: "Error breakdown",
+          secResults: "Results", chartsTitle: "Run charts (throughput / latency / error rate)", histTitle: "Latency histogram (log buckets)", errTitle: "Error breakdown",
           statusTitle: "Status distribution", secHistory: "History (last 20)",
-          btnResults: "Results", btnHistory: "History", btnHelp: "Help",
+          btnResults: "Results", btnHistory: "History", btnHelp: "Help", copyCurl: "Copy curl",
           helpTitle: "Help · Parameters & metrics",
           cfTitle: "Start load test?", cfTargets: "Targets:", cfTls: "Warning: TLS verification is disabled (-k) for the selected requests.",
           cfConsent: "I have authorization to load-test these targets and only test services I own.",
@@ -428,6 +434,8 @@
 
       // ---------- state ----------
       let requests = [];          // parsed scenario
+      let lastParsedInput = "";   // textarea content of the last successful parse (auto-parse guard)
+      let lastCurlText = "";      // raw curl captured when a run actually starts
       let running = false;
       let pendingStart = null;    // params awaiting confirm
       const live = { rps: [], p95: [], err: [] }; // [{t, v}]
@@ -502,8 +510,7 @@
         return cmds.filter((c) => c.trim().length > 0);
       }
 
-      const BOOL_FLAGS = new Set(["-k", "--insecure", "-L", "--location", "-s", "--silent", "-i", "--include", "-v", "--verbose", "-g", "--globoff"]);
-      const UNSUPPORTED_HINTS = { "-F": "multipart form (-F)", "--form": "multipart form (--form)", "--config": "--config", "-K": "--config" };
+      const UNSUPPORTED_HINTS = { "-F": "multipart form (-F)", "--form": "multipart form (--form)", "--config": "--config", "-K": "--config", "-x": "proxy (-x)", "--proxy": "proxy (--proxy)" };
 
       function parseCurlCommand(cmd) {
         const tokens = tokenize(cmd);
@@ -546,8 +553,12 @@
             case "--connect-timeout": case "-m": case "--max-time": case "--retry": case "-o": case "--output":
               next(); warnings.push(tok + " ignored (engine uses its own timeout)"); break;
             default:
-              if (tok.startsWith("-")) throw new Error("unsupported flag: " + tok);
-              if (url !== null) throw new Error("unexpected extra argument: " + tok);
+              // Tolerate undefined flags (-i, --resolve, ...): warn, never fail the parse.
+              if (tok.startsWith("-")) { warnings.push(tok + " ignored (unsupported flag)"); break; }
+              if (url !== null) { warnings.push("extra argument ignored: " + tok); break; }
+              // A bare token only becomes the URL if it looks like http(s); anything
+              // else (e.g. the value of an unknown flag like --resolve) is ignored.
+              if (!/^https?:\/\//i.test(tok)) { warnings.push("ignored (not an http(s) URL): " + tok); break; }
               url = tok;
           }
         }
@@ -600,7 +611,7 @@
         } else {
           errBox.hidden = true; errBox.style.color = ""; errBox.textContent = "";
         }
-        requests = parsed; renderChips();
+        requests = parsed; lastParsedInput = $("curl").value.trim(); renderChips();
       }
 
       function renderChips() {
@@ -683,6 +694,7 @@
         const params = pendingStart;
         lastTarget = params.requests[0] ? params.requests[0].url : "";
         $("overlay").hidden = true; pendingStart = null;
+        lastCurlText = $("curl").value.trim(); // captured for history "copy curl"
         try {
           await dbx.invoke("apiload/start", params, { timeoutMs: 15000 });
           enterRunning();
@@ -700,6 +712,8 @@
 
       // ---------- run control ----------
       $("startBtn").addEventListener("click", () => {
+        const raw = $("curl").value.trim();
+        if (raw && raw !== lastParsedInput) parseAll(); // auto-parse: user may forget to click 解析
         let params;
         try { params = collectParams(); }
         catch (e) { showRunError(e); return; }
@@ -834,6 +848,18 @@
 
         drawHistogram($("histogram"), s.histogram || []);
 
+        // Redraw the three run charts: from stored series when viewing history,
+        // from the in-memory live series for a fresh finish, blank for legacy history.
+        const series = (opts && opts.series) ? opts.series
+          : (opts && opts.fromHistory ? { rps: [], p95: [], err: [] } : live);
+        drawLine($("chartRps"), series.rps, { color: "#3b82f6" });
+        drawLine($("chartP95"), series.p95, { color: "#f59e0b", threshold: (s.thresholds && s.thresholds.p95MsGiven) || null });
+        drawLine($("chartErr"), series.err, { color: "#ef4444" });
+        // The results modal covers the main-page charts, so mirror them inside the panel.
+        drawLine($("resChartRps"), series.rps, { color: "#3b82f6" });
+        drawLine($("resChartP95"), series.p95, { color: "#f59e0b", threshold: (s.thresholds && s.thresholds.p95MsGiven) || null });
+        drawLine($("resChartErr"), series.err, { color: "#ef4444" });
+
         const breakdown = s.errBreakdown || {};
         const maxErr = Math.max(1, ...Object.values(breakdown));
         $("errBars").innerHTML = "";
@@ -934,6 +960,37 @@
         return copy;
       }
 
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text).then(() => true).catch(() => legacyCopy(text));
+        }
+        return Promise.resolve(legacyCopy(text));
+      }
+      function legacyCopy(text) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta); ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove(); return ok;
+        } catch { return false; }
+      }
+
+      // Rebuild a runnable curl from the current scenario (fallback when the
+      // raw textarea was never captured, e.g. chips edited by hand).
+      function scenarioCurl() {
+        const q = (v) => "'" + String(v).replace(/'/g, "'\\''") + "'";
+        try {
+          return requests.map((r) => {
+            const parts = ["curl", "-X", r.method, q(r.url)];
+            for (const [k, v] of Object.entries(r.headers || {})) parts.push("-H", q(k + ": " + v));
+            if (r.body) parts.push("--data-raw", q(r.body));
+            if (r.insecure) parts.push("-k");
+            return parts.join(" ");
+          }).join(" && \\\n  ");
+        } catch { return ""; }
+      }
+
       const HISTORY_BUDGET = 180000; // serialized bytes, headroom under the 256KiB cap
       async function saveRun(s) {
         if (!(dbx.capabilities && dbx.capabilities.storage)) return;
@@ -941,7 +998,27 @@
           ts: Date.now(),
           target: sanitizeTarget(lastTarget || ""),
           summary: trimSummary(s),
+          series: {
+            rps: downsample(live.rps),
+            p95: downsample(live.p95),
+            err: downsample(live.err),
+          },
         };
+        const curlText = lastCurlText || scenarioCurl();
+        if (curlText) entry.curl = curlText;
+        // trimSummary already lets summary reach 12KB, so a blanket 12KB total cap
+        // would delete series on every non-trivial run. Give the series its own
+        // budget under a 22KB per-entry ceiling (HISTORY_BUDGET=180KB still keeps
+        // ~8 entries) and derive the point cap from that budget.
+        const seriesBudget = Math.max(0, 22000 - JSON.stringify(entry).length);
+        if (seriesBudget >= 1500) {
+          const cap = Math.max(30, Math.floor(seriesBudget / 64)); // ~64B per point across 3 series
+          entry.series = {
+            rps: downsample(live.rps, cap),
+            p95: downsample(live.p95, cap),
+            err: downsample(live.err, cap),
+          };
+        }
         history.unshift(entry);
         while (history.length > 1 && (history.length > 20 || JSON.stringify(history).length > HISTORY_BUDGET)) {
           history.pop();
@@ -960,7 +1037,7 @@
         }
         box.innerHTML = "";
         const table = document.createElement("table");
-        table.innerHTML = `<thead><tr><th>time</th><th>target</th><th>profile</th><th class="num">VU×s</th><th class="num">p95</th><th class="num">RPS</th><th class="num">err%</th><th>verdict</th></tr></thead><tbody></tbody>`;
+        table.innerHTML = `<thead><tr><th>time</th><th>target</th><th>profile</th><th class="num">VU×s</th><th class="num">p95</th><th class="num">RPS</th><th class="num">err%</th><th>verdict</th><th></th></tr></thead><tbody></tbody>`;
         const tbody = table.querySelector("tbody");
         history.forEach((entry, index) => {
           const s = entry.summary; // legacy flat entries have no summary
@@ -990,6 +1067,21 @@
             td.textContent = String(val);
             tr.appendChild(td);
           });
+          const curlTd = document.createElement("td");
+          if (entry.curl) {
+            const btn = document.createElement("button");
+            btn.className = "ghost"; btn.textContent = "⧉"; btn.title = t("copyCurl");
+            btn.addEventListener("click", (ev) => {
+              ev.stopPropagation(); // do not open the detail view
+              copyText(entry.curl).then((ok) => {
+                if (!ok) return;
+                btn.textContent = "✓";
+                setTimeout(() => { btn.textContent = "⧉"; }, 600);
+              });
+            });
+            curlTd.appendChild(btn);
+          }
+          tr.appendChild(curlTd);
           tbody.appendChild(tr);
         });
         box.appendChild(table);
@@ -1003,7 +1095,7 @@
         if (!entry || !entry.summary) return;
         // keep the history list open underneath; results stacks on top (z-index)
         // so closing results returns to the list for the next pick
-        renderResults(entry.summary, { fromHistory: entry.ts });
+        renderResults(entry.summary, { fromHistory: entry.ts, series: entry.series });
       }
 
       function renderBaseline(s, viewedTs) {
@@ -1074,6 +1166,15 @@
         const frac = v / base;
         const nice = frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10;
         return nice * base;
+      }
+
+      // Uniform stride sampling for history storage: keeps first+last, caps length.
+      function downsample(points, max = 200) {
+        if (points.length <= max) return points;
+        const stride = Math.max(1, Math.ceil((points.length - 1) / (max - 1)));
+        const out = points.filter((_, i) => i % stride === 0);
+        if (out[out.length - 1] !== points[points.length - 1]) out.push(points[points.length - 1]);
+        return out;
       }
 
       function drawLine(canvas, points, opts) {

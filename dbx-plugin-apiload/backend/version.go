@@ -19,7 +19,7 @@ import (
 // identity differs from the loaded manifest ("Plugin backend identity … does
 // not match manifest …"). The manifest.json shipped inside the package is the
 // single source of truth.
-const fallbackVersion = "0.1.0"
+const fallbackVersion = "0.1.1"
 
 // Layouts covered (both verified against the CLI and the .dbxp layout):
 //
