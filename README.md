@@ -24,6 +24,7 @@ dbx-plugin/
 ├── dbx-plugin-apiload/           # API 压测插件（com.zhjfs.apiload）
 │   ├── backend/                  # Go sidecar：VU 引擎/4 曲线/直方图/1Hz 事件
 │   ├── ui/index.html             # curl 解析/实时曲线/结果与历史弹窗/双语帮助
+│   ├── scripts/package-linux.py  # linux 跨平台打包（CLI 拒绝 cross-target，同 activemq）
 │   ├── .pi/skills/api-load-test/ # 插件 skill：需求基线、引擎契约、审查护栏
 │   ├── PR-DISCLOSURE.md          # 商店 PR 8 段披露预写（发版后填空即用）
 │   └── README.md                 # 使用/开发/发布说明
@@ -66,7 +67,7 @@ dbx-plugin package .                   # windows-x64（本机打包）
 1. （在已确认合并的 main 上）递增 `manifest.json` 的 `version` → commit + push
 2. `gh release create <插件前缀>vX.Y.Z ...` 创建 Release → CI 自动构建 5 平台候选并上传 `release-candidates.json`
    （tag 前缀：activemq 沿用 `v*`；apiload 及后续插件用 `<name>-v*`，各 workflow 的 `if` 条件对应）
-3. 商店候选 PR：首次需手提（`candidates/` + `publishers/` + `automation/plugin-sources.json` 注册）；**autoUpdate 注册后新版本由同步 workflow 每小时自动开 PR**
+3. 商店候选 PR：首次需手提（`candidates/` + `publishers/` + `automation/plugin-sources.json` 注册）；autoUpdate 注册后新版本由同步 workflow 每小时自动开 PR。⚠️ **本仓 `plugin-sources` 只有一条目且 `metadataPath` 指向 activemq**——自动同步给 apiload 生成的候选会带上 ActiveMQ 的名字/图标（2026-12 实锤，自动 PR #714），**apiload 发版必须手提候选 PR，并先查/处理撞车的自动 PR**，直到维护者加一仓第二条目
 4. 维护者审核 → Ed25519 签名 → 合并上架
 
 **硬规则**：旧 Release 资产不可覆盖；同 ID 同版本不可替换；`.dbxp` 不进 Git。
@@ -76,7 +77,7 @@ dbx-plugin package .                   # windows-x64（本机打包）
 ### 商店状态
 
 - 插件 `com.zhjfs.activemq`（publisher: zhjfs）：候选 PR [t8y2/dbx-store#680](https://github.com/t8y2/dbx-store/pull/680) **已合并**，`autoUpdate` 已注册
-- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：候选 PR [t8y2/dbx-store#702](https://github.com/t8y2/dbx-store/pull/702)（审核中，含一仓多插件注册方式问询）
+- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：v0.1.0 候选 PR [#702](https://github.com/t8y2/dbx-store/pull/702) **已合并上架**（含一仓多插件注册方式问询）；v0.1.1 候选 PR [#713](https://github.com/t8y2/dbx-store/pull/713) 审核中（自动同步 PR #714 因 metadataPath 串元数据已评论警示，见发布流程第 3 步）
 
 ## 新增插件
 

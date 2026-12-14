@@ -32,6 +32,8 @@
 | 触发条件 | workflow job 加 `if: startsWith(github.event.release.tag_name, 'v')`，避免未来其它 tag 误触发 | 无关 tag 触发打包 |
 
 > **多插件同步的已知限制**：`plugin-sources.json` 按**仓库**注册且 `discover-plugin-releases.mjs` 每仓只取**最新一个**含 `release-candidates.json` 的 Release。两插件交替发版时理论上可能漏同步（sync 是每小时幂等全量跑，通常能兜住）。加第二个插件前，先向 dbx-store 维护者确认 monorepo 多插件的注册方式（是否一仓多条目）。
+>
+> **2026-12 实锤（一仓一条目 + metadataPath 指 activemq）**：同步 workflow 给 apiload 生成的候选带的是 **ActiveMQ Console** 的 name/icon/localizations/releaseNotes——自动 PR t8y2/dbx-store#714 与手提的 #713 逐 key diff 坐实。结论：**apiload 发版必须手提候选 PR，且发版后先查自动 PR 是否撞车**（`gh pr list --repo t8y2/dbx-store --search "<plugin-id> in:title" --state open`）；撞车时 fork 无权关上游 PR，只能评论警示请维护者关（案例：#714 评论后待关）。
 
 根 workflow 模板（已验证可跑通 5 平台矩阵）：
 
@@ -268,6 +270,10 @@ gh release download vX.Y.Z --repo <owner>/<repo> \
   --pattern release-candidates.json --dir <tmp> --clobber
 node -e "const c=require('<tmp>/release-candidates.json');\
   console.log(c.plugin.id, c.plugin.version, c.artifacts.length + ' targets')"
+
+# 4b. 查自动同步有没有抢先开 PR（多插件 metadataPath 陷阱，见「Monorepo 多插件仓库布局」）
+gh pr list --repo t8y2/dbx-store --search "<plugin-id> in:title" --state open
+# 有自动 PR → 评论警示（fork 无权关上游 PR）请维护者关，用手提 PR 顶上；没有 → 可等自动或直接手提
 ```
 
 ### 首次上架：生成候选并提 PR
@@ -379,14 +385,23 @@ globalThis.fetch = (input, init) => {
       (b) => new Response(b, { status: 200, headers: { "content-type": "application/json" } }),
       () => new Response("not found", { status: 404 }));
   }
+  // 2026-12 实测：node fetch 到 github.com/releases/download 同样不稳；先
+  // `gh release download <tag> --pattern release-candidates.json` 拉到本地再映射
+  const d = String(input).match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/[^/]+\/(.+)$/);
+  if (d && process.env.LOCAL_RC && d[1] === "release-candidates.json") {
+    return readFile(process.env.LOCAL_RC).then(
+      (b) => new Response(b, { status: 200, headers: { "content-type": "application/json" } }),
+      () => new Response("not found", { status: 404 }));
+  }
   return origFetch(input, init);
 };
 await import(pathToFileURL(path.join(REPO_ROOT, "scripts", "sync-release-candidate.mjs")).href);
 ```
 
 ```bash
-PLUGIN_ROOT=<插件仓库路径> node run-sync-local.mjs --repository ... --tag ... \
-  --release-candidates-url ... --metadata-url ... --output candidates/<id>.json
+PLUGIN_ROOT=<插件仓库路径> [LOCAL_RC=<本地 release-candidates.json>] node run-sync-local.mjs \
+  --repository ... --tag ... --release-candidates-url ... --metadata-url ... \
+  --output candidates/<id>.json
 ```
 
 > 前提：`--metadata-url` 指向的文件在本地工作树中存在且与 tag 推送内容一致。
@@ -405,6 +420,8 @@ PLUGIN_ROOT=<插件仓库路径> node run-sync-local.mjs --repository ... --tag 
 | `release-assets.githubusercontent.com` 下载超时/重置 | `gh release download` / `curl` i/o timeout（DNS/网络被提） | 不用下载：`gh api repos/<o>/<r>/releases` 读 asset 自带 `digest`（服务端 sha256）+ size 做交叉核对 |
 | git push SSH 22 被重置、HTTPS 报无凭据 | `Connection reset by ... port 22`；`Invalid username or token` | `gh auth setup-git` 配 credential helper 后走 `git push https://github.com/<o>/<r>.git <branch>` |
 | push 被拒：OAuth token 缺 `workflow` scope | `refusing to allow an OAuth App to create or update workflow … without workflow scope` | 改走 SSH 443：`git push ssh://git@ssh.github.com:443/<o>/<r>.git <branch>`（22 被墙但 443 通，实测可用）；或 `gh auth refresh -s workflow` 设备流授权 |
+| `api.github.com` 间歇超时 | 同一秒内 `gh`（graphql）报 `connectex: … timed out` 而 REST/curl 却能通；`gh run list` 连挂 | curl `--max-time 20` + 3-5 次 sleep 重试循环；actions 状态改 REST `/actions/runs/<id>` 轮询 |
+| `gh repo clone` 中断留下残缺 `.git` | `.git/` 目录在（只有 hooks/logs/objects/refs，缺 HEAD/config），`git: not a git repository` | temp 克隆无独有数据，直接 `rm -rf` 重克隆 |
 
 ## 相关资料（官方链接）
 
