@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "com.zhjfs.apiload",
   "name": "API Load Test",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "zhjfs",
   "description": "Paste a curl command and stress-test the HTTP API: virtual users, load profiles, live metrics and pass/fail thresholds.",
   "icon": "assets/plugin.svg",
