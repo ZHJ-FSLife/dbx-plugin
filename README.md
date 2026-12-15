@@ -77,7 +77,7 @@ dbx-plugin package .                   # windows-x64（本机打包）
 ### 商店状态
 
 - 插件 `com.zhjfs.activemq`（publisher: zhjfs）：候选 PR [t8y2/dbx-store#680](https://github.com/t8y2/dbx-store/pull/680) **已合并**，`autoUpdate` 已注册
-- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：v0.1.0 候选 PR [#702](https://github.com/t8y2/dbx-store/pull/702) **已合并上架**（含一仓多插件注册方式问询）；v0.1.1 候选 PR [#713](https://github.com/t8y2/dbx-store/pull/713) 审核中（自动同步 PR #714 因 metadataPath 串元数据已评论警示，见发布流程第 3 步）
+- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：v0.1.0 候选 PR [#702](https://github.com/t8y2/dbx-store/pull/702) **已合并上架**（含一仓多插件注册方式问询）；**v0.1.2 候选 PR [#719](https://github.com/t8y2/dbx-store/pull/719) 审核中**（v0.1.1 的 #713 发版前发现 bug 已关闭、由 0.1.2 取代；自动同步 PR #714 因 metadataPath 串元数据已评论警示待关，见发布流程第 3 步）
 
 ## 新增插件
 

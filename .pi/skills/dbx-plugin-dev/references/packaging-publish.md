@@ -195,6 +195,8 @@ dbx-plugin dev --path . --data-dir /tmp/my-plugin-dev
 3. 等同步 Workflow 创建/更新 `automation/plugin-release/<plugin-id>/<version>` 候选 PR
 4. 维护者审核、签名并合并；目录随后包含新版本和对应平台包
 
+> **审核前就换版怎么办（2026-12 #713→#719 实操）**：旧候选 PR 还没批、源码又递增了版本 → 直接**关掉旧 PR**（附 "superseded by <新 PR>" 说明）+ 按新版本重开一个 PR，比复用旧分支改标题/正文更稳（反面教训 2 的根因就是复用时漏改）。
+
 未启用自动同步才手动按 dbx-store 贡献指南提交 `candidates/<plugin-id>.json`；新版本只提交新版本候选信息，不手工重写 `plugins/` 或 `catalog/`。
 
 插件代码问题在插件源码仓库修复；只有目录、审核状态、最终下载地址、哈希、大小或商店文案变更才进 dbx-store。
@@ -301,6 +303,11 @@ node scripts/sync-release-candidate.mjs \
 
 # 8. 本地校验（预期唯一报错 = 官方设计的 "awaiting DBX Store signing"）
 node scripts/validate.mjs
+
+> 同一报错会让候选 PR 上的 `validate` check 显示**红叉——这是设计行为，不是 PR 有问题**：
+> `validate.mjs` 对任何存在的 candidates 无条件 throw（错误原文末句 "passes once no candidates/*.json remain"），
+> 签名 workflow `sign-plugin-pr.yml` 走 `validate.mjs --plan-candidates` 跳过该错；签名合并、候选文件移除后 check 自动变绿。
+> （2026-12 #713 实查：本地同内容仅此一错 + 无关插件的本地化 warning。）
 
 # 9. 还原 validate 的副产物（官方同步脚本同样这么处理），只提 3 个文件
 git checkout -- catalog/index.json
@@ -422,6 +429,7 @@ PLUGIN_ROOT=<插件仓库路径> [LOCAL_RC=<本地 release-candidates.json>] nod
 | push 被拒：OAuth token 缺 `workflow` scope | `refusing to allow an OAuth App to create or update workflow … without workflow scope` | 改走 SSH 443：`git push ssh://git@ssh.github.com:443/<o>/<r>.git <branch>`（22 被墙但 443 通，实测可用）；或 `gh auth refresh -s workflow` 设备流授权 |
 | `api.github.com` 间歇超时 | 同一秒内 `gh`（graphql）报 `connectex: … timed out` 而 REST/curl 却能通；`gh run list` 连挂 | curl `--max-time 20` + 3-5 次 sleep 重试循环；actions 状态改 REST `/actions/runs/<id>` 轮询 |
 | `gh repo clone` 中断留下残缺 `.git` | `.git/` 目录在（只有 hooks/logs/objects/refs，缺 HEAD/config），`git: not a git repository` | temp 克隆无独有数据，直接 `rm -rf` 重克隆 |
+| `gh pr close` 报 `GraphQL: … does not have the correct permissions to execute ClosePullRequest` | 关不掉他人/bot 开的 PR（如自动同步 PR #714） | 自己作作者的 PR 可以关（#713 实测）；他人/ bot 的只能 `gh pr comment` 留证据请维护者关 |
 
 ## 相关资料（官方链接）
 

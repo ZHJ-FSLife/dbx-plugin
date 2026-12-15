@@ -163,6 +163,7 @@ dbx-plugin package .
 
 ## 版本历史
 
+- v1.5.1（2026-12）：apiload v0.1.2 发版实测补充——README 商店状态更新（#713 关闭、v0.1.2 候选 #719 审核中）；packaging-publish.md 记三条：候选 PR `validate` check 红叉=设计行为（`--plan-candidates` 跳过、签完自动变绿）、审核前换版关旧开新（#713→#719 实操）、关 PR 权限（自己的可关、bot 的只能评论）。
 - v1.5.0（2026-12）：apiload v0.1.1 发版实测补充——环境坑表加「api.github.com 间歇超时」「残缺 .git 克隆」两行；wrapper 加 `releases/download` 本地映射（`LOCAL_RC`）；Monorepo 节与 runbook 记 **metadataPath 一仓一条目串元数据**陷阱（自动 PR t8y2/dbx-store#714 实锤：apiload 候选带的是 ActiveMQ 元数据）与手提/去重流程；apiload 补 `scripts/package-linux.py`。
 - v1.4.0（2026-12-12）：分支流程升级为硬规则（禁忌第9条）——更新与新增插件一律 `feat/*` 分支开发、用户本人确认后才合并 main 再发布；README 同步双插件结构、发布前提与商店状态（#680 已合并、#702 审核中）。
 - v1.3.0（2026-12）：固化候选 PR 标题/正文与审查响应规范——手提 PR 必须用 t8y2/dbx-store 官方模板 8 段结构 + Verification 证据段；packaging-publish.md 新增「PR 标题与正文」节（取模板命令、标题惯例、逐段写法、digest 交叉核对、审查逐条回应），runbook 第 9 步改 `--body-file`；首次上架补 LICENSE 与 plugin-sources 只追加两条检查；环境坑表补 shallow rebase / release-assets / SSH 三行；常见错误表补 PR 信息行。反面教训：v0.1.1 自造 Summary/Notes、v0.1.2 分支换版本标题/正文没跟上、PR #680 整表重排被打回 +5/−0 重做。
