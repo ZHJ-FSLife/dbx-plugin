@@ -3,7 +3,7 @@
   "description": "Paste a curl command and stress-test the HTTP API: virtual users, load profiles, live metrics and pass/fail thresholds.",
   "icon": "dbx-plugin-apiload/assets/plugin.svg",
   "license": "Apache-2.0",
-  "releaseNotes": "Auto-parse the pasted curl command when starting a run (no need to click Parse first); unsupported curl flags such as -i are now ignored with a warning instead of failing; the throughput/latency/error-rate charts are saved into run history and redrawn in the results and history detail views; any history entry can be copied back as its original curl command.",
+  "releaseNotes": "Fixes the history list RPS column showing undefined (field-name mismatch) and the baseline RPS comparison never rendering. Also includes the 0.1.1 improvements: auto-parse the pasted curl command when starting a run, unsupported curl flags such as -i ignored with a warning instead of failing, throughput/latency/error-rate charts saved into run history and redrawn in detail views, and one-click copy of the original curl command from any history entry.",
   "localizations": {
     "zh-CN": {
       "name": "API 压测",
