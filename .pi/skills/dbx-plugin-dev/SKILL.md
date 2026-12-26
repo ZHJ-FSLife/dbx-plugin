@@ -114,6 +114,7 @@ dbx-plugin package .
 
 **本仓库是 monorepo（一仓多插件、子目录划分），发布必须额外注意**：
 - workflow 放**仓库根** `.github/workflows/`（子目录 `.github/` 不触发），并传 `working-directory: <子目录>`
+- tag 与 workflow `if` 一律带插件前缀（`activemq-v*` / `apiload-v*`）：activemq 自 v0.1.3 起从裸 `v*` 切换，`release-activemq.yml` 的 `if` 同步改 `startsWith 'activemq-v'`（AGENTS「Tag 惯例」）
 - `.dbx-store.json` 的 `icon` 按仓库根拼路径（`<子目录>/assets/...`）；`manifest.source` 带 `/tree/main/<子目录>`
 - 完整命令级 runbook（gh CLI 发版 → 验产物 → 官方脚本生成候选 → fork 提 PR）与本机环境坑见 packaging-publish.md 的「实操发布 runbook」「Monorepo 多插件仓库布局」两节；加第二个插件前先与维护者确认一仓多插件的注册方式
 
@@ -163,6 +164,7 @@ dbx-plugin package .
 
 ## 版本历史
 
+- v1.6.0（2026-12）：activemq v0.1.3 发版实测——tag 切 `activemq-v0.1.3`（workflow `if` 同步 `activemq-v`，README tag 约定改写）；手提商店候选 PR [t8y2/dbx-store#780](https://github.com/t8y2/dbx-store/pull/780)（wrapper + `LOCAL_RC` 生成候选、服务端 digest 5/5 交叉核对、validate 仅剩 awaiting-signing、发版前查无自动 PR 撞车）；README 商店状态刷新（apiload 0.1.2 候选 #719 已合并、#714 已关闭）。
 - v1.5.1（2026-12）：apiload v0.1.2 发版实测补充——README 商店状态更新（#713 关闭、v0.1.2 候选 #719 审核中）；packaging-publish.md 记三条：候选 PR `validate` check 红叉=设计行为（`--plan-candidates` 跳过、签完自动变绿）、审核前换版关旧开新（#713→#719 实操）、关 PR 权限（自己的可关、bot 的只能评论）。
 - v1.5.0（2026-12）：apiload v0.1.1 发版实测补充——环境坑表加「api.github.com 间歇超时」「残缺 .git 克隆」两行；wrapper 加 `releases/download` 本地映射（`LOCAL_RC`）；Monorepo 节与 runbook 记 **metadataPath 一仓一条目串元数据**陷阱（自动 PR t8y2/dbx-store#714 实锤：apiload 候选带的是 ActiveMQ 元数据）与手提/去重流程；apiload 补 `scripts/package-linux.py`。
 - v1.4.0（2026-12-12）：分支流程升级为硬规则（禁忌第9条）——更新与新增插件一律 `feat/*` 分支开发、用户本人确认后才合并 main 再发布；README 同步双插件结构、发布前提与商店状态（#680 已合并、#702 审核中）。

@@ -28,8 +28,8 @@
 | `.dbx-store.json` 的 `icon` | 按**仓库根**拼 raw URL：`<子目录>/assets/plugin.svg`，不是包内相对路径 | 商店图标 404 |
 | `manifest.source` | 指向子目录：`https://github.com/<owner>/<repo>/tree/main/<子目录>` | 商店链接落到仓库根 |
 | `automation/plugin-sources.json` 注册 | `metadataPath` 支持子目录路径（`discover-plugin-releases.mjs` 校验 `^\.?[A-Za-z0-9._/-]+$`，禁 `..`） | 同步读不到商店元数据 |
-| Tag | 单插件期间用 `v0.1.0`（与已注册插件惯例一致）；**第二个插件起必须加前缀区分**（如 `activemq-v0.1.0`），因 tag 是仓库级资源 | 第二个插件 tag 冲突 |
-| 触发条件 | workflow job 加 `if: startsWith(github.event.release.tag_name, 'v')`，避免未来其它 tag 误触发 | 无关 tag 触发打包 |
+| Tag | 单插件期间用 `v0.1.0`（与已注册插件惯例一致）；**第二个插件起必须加前缀区分**（如 `activemq-v0.1.0`），因 tag 是仓库级资源（2026-12 实测：activemq 自 v0.1.3 起也已从裸 `v*` 切到 `activemq-v*`） | 第二个插件 tag 冲突 |
+| 触发条件 | workflow job 加 `if: startsWith(github.event.release.tag_name, '<name>-v')`，避免未来其它 tag 误触发（模板旧写法是 `'v'`；apiload 用 `'apiload-v'`，activemq 自 0.1.3 起用 `'activemq-v'`——**改 tag 前缀必须同步改 `if`**，否则 Release 后无任何打包动作） | 无关 tag 触发打包 / 新前缀 tag 不触发 |
 
 > **多插件同步的已知限制**：`plugin-sources.json` 按**仓库**注册且 `discover-plugin-releases.mjs` 每仓只取**最新一个**含 `release-candidates.json` 的 Release。两插件交替发版时理论上可能漏同步（sync 是每小时幂等全量跑，通常能兜住）。加第二个插件前，先向 dbx-store 维护者确认 monorepo 多插件的注册方式（是否一仓多条目）。
 >
@@ -254,8 +254,8 @@ npm install -g @dbx-app/plugin-cli@0.1.11   # 版本与 workflow 的 plugin-cli-
 # 1. 确认改动已提交并推送（Release 从默认分支的 workflow 构建）
 git push origin main
 
-# 2. 打 Release 触发 CI（旧资产不可覆盖，版本号必须递增）
-gh release create vX.Y.Z \
+# 2. 打 Release 触发 CI（旧资产不可覆盖，版本号必须递增；多插件前缀 tag：activemq-v0.1.3 / apiload-v0.1.1）
+gh release create <插件前缀>vX.Y.Z \
   --repo <owner>/<repo> \
   --title "<插件名> vX.Y.Z" \
   --notes "<发布说明>"

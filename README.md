@@ -11,7 +11,7 @@ DBX 插件的多插件仓库（monorepo）：**一个仓库管理多个插件，
 ```
 dbx-plugin/
 ├── .github/workflows/
-│   ├── release-activemq.yml      # 发布 workflow（⚠️ 必须在仓库根，子目录的 .github 不触发）
+│   ├── release-activemq.yml      # 发布 workflow（⚠️ 必须在仓库根，子目录的 .github 不触发；tag 前缀 activemq-v*）
 │   └── release-apiload.yml       # 同上，tag 前缀 apiload-v*
 ├── dbx-plugin-activemq/          # 插件子目录（每个插件一个）
 │   ├── manifest.json             # 运行时契约：身份/版本/权限/入口
@@ -66,7 +66,7 @@ dbx-plugin package .                   # windows-x64（本机打包）
 
 1. （在已确认合并的 main 上）递增 `manifest.json` 的 `version` → commit + push
 2. `gh release create <插件前缀>vX.Y.Z ...` 创建 Release → CI 自动构建 5 平台候选并上传 `release-candidates.json`
-   （tag 前缀：activemq 沿用 `v*`；apiload 及后续插件用 `<name>-v*`，各 workflow 的 `if` 条件对应）
+   （tag 前缀：一律 `<name>-v*`——activemq 自 v0.1.3 起从裸 `v*` 切换，`release-activemq.yml` 的 `if` 同步改为 `startsWith 'activemq-v'`；apiload 用 `apiload-v*`，各 workflow 的 `if` 条件对应前缀）
 3. 商店候选 PR：首次需手提（`candidates/` + `publishers/` + `automation/plugin-sources.json` 注册）；autoUpdate 注册后新版本由同步 workflow 每小时自动开 PR。⚠️ **本仓 `plugin-sources` 只有一条目且 `metadataPath` 指向 activemq**——自动同步给 apiload 生成的候选会带上 ActiveMQ 的名字/图标（2026-12 实锤，自动 PR #714），**apiload 发版必须手提候选 PR，并先查/处理撞车的自动 PR**，直到维护者加一仓第二条目
 4. 维护者审核 → Ed25519 签名 → 合并上架
 
@@ -76,8 +76,8 @@ dbx-plugin package .                   # windows-x64（本机打包）
 
 ### 商店状态
 
-- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：候选 PR [t8y2/dbx-store#680](https://github.com/t8y2/dbx-store/pull/680) **已合并**，`autoUpdate` 已注册
-- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：v0.1.0 候选 PR [#702](https://github.com/t8y2/dbx-store/pull/702) **已合并上架**（含一仓多插件注册方式问询）；**v0.1.2 候选 PR [#719](https://github.com/t8y2/dbx-store/pull/719) 审核中**（v0.1.1 的 #713 发版前发现 bug 已关闭、由 0.1.2 取代；自动同步 PR #714 因 metadataPath 串元数据已评论警示待关，见发布流程第 3 步）
+- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：在架 **0.1.2**（候选 PR [t8y2/dbx-store#680](https://github.com/t8y2/dbx-store/pull/680) 已合并，`autoUpdate` 已注册）；**0.1.3 候选 PR [#780](https://github.com/t8y2/dbx-store/pull/780) 审核中**（手提，发版前查过无自动 PR 撞车；发版 tag 已切 `activemq-v0.1.3`）
+- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：v0.1.0 候选 PR [#702](https://github.com/t8y2/dbx-store/pull/702) **已合并上架**（含一仓多插件注册方式问询）；v0.1.2 候选 PR [#719](https://github.com/t8y2/dbx-store/pull/719) **已合并上架**（v0.1.1 的 #713 发版前发现 bug 已关闭、由 0.1.2 取代；metadataPath 串元数据的自动 PR #714 已关闭）
 
 ## 新增插件
 
