@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -14,26 +15,29 @@ import (
 const pluginID = "com.zhjfs.activemq"
 
 type session struct {
-	jmx        *jolokia
+	jmx         *jolokia
 	brokerMBean string
+	// conn is the raw connection payload: STOMP publishing reads its own
+	// transport settings (stomp_port / stomp_ssl) from it.
+	conn map[string]any
 }
 
 type plugin struct {
-	mutex      sync.Mutex
-	sessions   map[string]*session
+	mutex    sync.Mutex
+	sessions map[string]*session
 }
 
 // ---- RPC method names (UI <-> sidecar contract) ----
 const (
-	methodOverview        = "activemq/overview"
-	methodDestinations    = "activemq/destinations"
-	methodBrowse          = "activemq/browse"
-	methodSend            = "activemq/send"
-	methodPurge           = "activemq/purge"
-	methodRemoveMessage   = "activemq/removeMessage"
-	methodMoveMessage     = "activemq/moveMessage"
-	methodCreateDest      = "activemq/createDestination"
-	methodDeleteDest      = "activemq/deleteDestination"
+	methodOverview      = "activemq/overview"
+	methodDestinations  = "activemq/destinations"
+	methodBrowse        = "activemq/browse"
+	methodSend          = "activemq/send"
+	methodPurge         = "activemq/purge"
+	methodRemoveMessage = "activemq/removeMessage"
+	methodMoveMessage   = "activemq/moveMessage"
+	methodCreateDest    = "activemq/createDestination"
+	methodDeleteDest    = "activemq/deleteDestination"
 )
 
 func (plugin *plugin) Handle(
@@ -133,7 +137,7 @@ func buildSession(connection map[string]any) (*session, *dbxpluginsdk.PluginErro
 	if err != nil {
 		return nil, dbxpluginsdk.NewError(-32001, err.Error())
 	}
-	return &session{jmx: jmx, brokerMBean: brokerMBean}, nil
+	return &session{jmx: jmx, brokerMBean: brokerMBean, conn: connection}, nil
 }
 
 func (plugin *plugin) test(values map[string]any) (any, *dbxpluginsdk.PluginError) {
@@ -453,6 +457,9 @@ func send(s *session, values map[string]any) (any, *dbxpluginsdk.PluginError) {
 	if pluginError != nil {
 		return nil, pluginError
 	}
+	if msgType, _ := values["type"].(string); strings.EqualFold(msgType, "bytes") {
+		return sendBytes(s, values, name, kind)
+	}
 	body, _ := values["body"].(string)
 	headers := map[string]any{}
 	if properties, ok := values["properties"].(map[string]any); ok {
@@ -462,8 +469,10 @@ func send(s *session, values map[string]any) (any, *dbxpluginsdk.PluginError) {
 			}
 		}
 	}
-	// QueueView.sendTextMessage(Map, String) — properties only; JMS delivery mode
-	// is the JMS default (PERSISTENT), the MBean exposes no switch for it.
+	// QueueView.sendTextMessage(Map, String) — properties only; the delivery
+	// mode is whatever ActiveMQ's DestinationView defaults to (NON-PERSISTENT
+	// on 6.2.0), and the MBean exposes no switch for it. The bytes path in
+	// sendBytes deliberately takes the same broker default.
 	var err error
 	if len(headers) > 0 {
 		_, err = s.jmx.exec(destinationMBean(s, kind, name), "sendTextMessage(java.util.Map,java.lang.String)", headers, body)
@@ -489,6 +498,57 @@ func send(s *session, values map[string]any) (any, *dbxpluginsdk.PluginError) {
 		return nil, dbxpluginsdk.NewError(-32001, err.Error())
 	}
 	return map[string]any{"success": true}, nil
+}
+
+// decodeBody turns the RPC body into payload bytes. "bytes" is what the
+// consumer sees (BytesMessage), "text" is the untouched string.
+func decodeBody(body, encoding string) ([]byte, *dbxpluginsdk.PluginError) {
+	switch encoding {
+	case "", "utf8":
+		return []byte(body), nil
+	case "base64":
+		// Whitespace is common in pasted blobs (PEM, wrapped dumps) and never
+		// meaningful in base64, so drop it before decoding.
+		payload, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(body), ""))
+		if err != nil {
+			return nil, dbxpluginsdk.NewError(-32602, "Body is not valid base64: "+err.Error())
+		}
+		return payload, nil
+	default:
+		return nil, dbxpluginsdk.NewError(-32602, "Unknown body encoding: "+encoding)
+	}
+}
+
+// sendBytes publishes a BytesMessage. The JMX DestinationView only offers
+// sendTextMessage (AMQ-3889), so the payload goes out over the broker's STOMP
+// transport connector instead: LegacyFrameTranslator turns a SEND frame that
+// carries content-length into an ActiveMQBytesMessage — the JMS type consumers
+// that expect a byte message need. Text messages keep using Jolokia.
+func sendBytes(s *session, values map[string]any, name, kind string) (any, *dbxpluginsdk.PluginError) {
+	body, _ := values["body"].(string)
+	encoding, _ := values["encoding"].(string)
+	payload, pluginError := decodeBody(body, encoding)
+	if pluginError != nil {
+		return nil, pluginError
+	}
+	destination := "/queue/" + name
+	if kind == "Topic" {
+		destination = "/topic/" + name
+	}
+	client, err := dialStomp(s.conn)
+	if err != nil {
+		return nil, dbxpluginsdk.NewError(-32001, fmt.Sprintf(
+			"STOMP connect failed: %v — a BytesMessage needs the broker's STOMP transport connector (port %d on stock configs; check the connection's stomp_port/stomp_ssl settings)",
+			err, stompPort(s.conn)))
+	}
+	defer client.close()
+	if err := client.connect(connField(s.conn, "username"), connField(s.conn, "password")); err != nil {
+		return nil, dbxpluginsdk.NewError(-32001, err.Error())
+	}
+	if err := client.send(destination, stompProperties(values), payload); err != nil {
+		return nil, dbxpluginsdk.NewError(-32001, err.Error())
+	}
+	return map[string]any{"success": true, "type": "bytes"}, nil
 }
 
 func purge(s *session, values map[string]any) (any, *dbxpluginsdk.PluginError) {
@@ -558,7 +618,7 @@ func deleteDestination(s *session, values map[string]any) (any, *dbxpluginsdk.Pl
 	}
 	operation := "removeQueue(java.lang.String)"
 	if kind == "Topic" {
-	operation = "removeTopic(java.lang.String)"
+		operation = "removeTopic(java.lang.String)"
 	}
 	if _, err := s.jmx.exec(s.brokerMBean, operation, name); err != nil {
 		return nil, dbxpluginsdk.NewError(-32001, err.Error())

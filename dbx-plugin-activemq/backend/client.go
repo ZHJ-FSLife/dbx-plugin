@@ -46,16 +46,21 @@ func connField(conn map[string]any, key string) string {
 	return ""
 }
 
-func newJolokia(conn map[string]any) (*jolokia, error) {
+// connHost reads the host from the flattened connection payload, falling back
+// to the runtime block the dev host injects.
+func connHost(conn map[string]any) string {
 	host := connField(conn, "host")
 	if host == "" {
 		if runtime, ok := conn["runtime"].(map[string]any); ok {
 			host = strField(runtime, "host")
 		}
 	}
-	if host == "" {
-		return nil, fmt.Errorf("connection has no host")
-	}
+	return host
+}
+
+// connPort reads the web console port (flattened payload first, then the dev
+// host runtime block), using fallback when neither yields a value.
+func connPort(conn map[string]any, fallback int) int {
 	port := intField(conn, "port")
 	if port == 0 {
 		if runtime, ok := conn["runtime"].(map[string]any); ok {
@@ -63,8 +68,17 @@ func newJolokia(conn map[string]any) (*jolokia, error) {
 		}
 	}
 	if port == 0 {
-		port = 8161
+		port = fallback
 	}
+	return port
+}
+
+func newJolokia(conn map[string]any) (*jolokia, error) {
+	host := connHost(conn)
+	if host == "" {
+		return nil, fmt.Errorf("connection has no host")
+	}
+	port := connPort(conn, 8161)
 	scheme := "http"
 	if connBool(conn, "ssl") {
 		scheme = "https"
@@ -162,9 +176,9 @@ func (j *jolokia) search(pattern string) ([]string, error) {
 }
 
 var (
-	brokerNamePattern   = regexp.MustCompile(`(?:^|[:,])brokerName=([^,]+)`)
+	brokerNamePattern  = regexp.MustCompile(`(?:^|[:,])brokerName=([^,]+)`)
 	destinationPattern = regexp.MustCompile(`(?:^|[:,])destinationName=([^,]+)`)
-	kindPattern         = regexp.MustCompile(`(?:^|[:,])destinationType=([^,]+)`)
+	kindPattern        = regexp.MustCompile(`(?:^|[:,])destinationType=([^,]+)`)
 )
 
 func brokerNameOf(mbean string) string {
