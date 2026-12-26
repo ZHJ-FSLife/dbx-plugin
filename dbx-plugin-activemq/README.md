@@ -3,7 +3,10 @@
 Browse, send, move and purge ActiveMQ Classic (5.x/6.x) queues and topics from DBX.
 
 The plugin talks to the broker's embedded **web console over HTTP** (Jolokia,
-`/api/jolokia/` by default) through a Go sidecar — no STOMP/JMX-RMI required.
+`/api/jolokia/` by default) through a Go sidecar — no JMX-RMI required. Text
+messages, browsing and all management operations go over Jolokia; **BytesMessage
+sends take the broker's STOMP connector** (see below), because Jolokia has no
+byte-message operation.
 
 ## Features (P0 baseline)
 
@@ -12,7 +15,7 @@ The plugin talks to the broker's embedded **web console over HTTP** (Jolokia,
 | Overview | uptime, memory/store usage bars, queue/topic/connection/consumer counts, health |
 | Destinations | queue & topic lists with pending / consumers / enqueued / dequeued / memory %, search, DLQ badge |
 | Messages | browse (read-only) with JMS selector filter, detail drawer (body / JMS headers / properties), copy body |
-| Operations | send (with custom properties), move (DLQ recovery), purge, single-message delete, create/delete destination |
+| Operations | send text (Jolokia) or **BytesMessage** (STOMP, UTF-8 or Base64 body) with custom properties, move (DLQ recovery), purge, single-message delete, create/delete destination |
 | Safety | every destructive action shows a confirmation dialog with the impact (message count / destination) |
 
 Evidence for each capability, the protocol decisions, and known degradations are
@@ -35,6 +38,22 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
   (`…,destinationType=Queue,*`); plain patterns return an empty list.
 - Sending to a non-existent destination creates it (mirrors JMS producer
   semantics); browsing one returns an empty list instead of an error.
+- **BytesMessage send**: `DestinationViewMBean` only offers `sendTextMessage`
+  (AMQ-3889 is still open), so the sidecar publishes over the broker's STOMP
+  transport connector — a `SEND` frame with `content-length` is what ActiveMQ's
+  `LegacyFrameTranslator` turns into an `ActiveMQBytesMessage`. The send waits
+  for the broker's `RECEIPT`, so a rejected send surfaces as an error.
+- Both send paths take the broker's default delivery mode (NON-PERSISTENT on
+  6.2.0) and auto-create the destination; JMS properties become STOMP headers
+  (reserved frame fields such as `destination`/`content-length`/`receipt` are
+  dropped from user properties).
+- The STOMP connector must be enabled on the broker (stock config:
+  `stomp://0.0.0.0:61613`, configurable as `stomp_port`/`stomp_ssl` in the
+  connection's advanced settings). If it is unreachable the send **fails with an
+  explicit error** — it never silently degrades to a text message.
+- Known limitation: JMX `browse()` reports a BytesMessage with an empty body
+  (`Text` is null), so the detail drawer shows no payload for it; consumers
+  still receive the full bytes.
 
 ## Develop
 
@@ -42,6 +61,16 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
 npm install --global @dbx-app/plugin-cli
 dbx-plugin dev --path . --port 5190     # dev host, no DBX desktop needed
 GOARCH=amd64 dbx-plugin package .       # windows-x64 .dbxp candidate
+```
+
+Backend tests (unit tests are hermetic; the integration suite needs a broker
+and is skipped unless asked for):
+
+```bash
+cd backend
+go test ./...                                 # frame codec, version resolution
+ACTIVEMQ_IT=1 go test -run Integration ./...   # + live broker (STOMP + Jolokia)
+# ACTIVEMQ_HOST/PORT/STOMP_PORT/USER/PASS override 127.0.0.1:8161/61613 admin
 ```
 
 > On a 32-bit Go toolchain, set `GOARCH=amd64`: the bundled Go SDK does not
@@ -90,7 +119,7 @@ stdout carries only JSON-RPC frames (logs go to stderr).
 ```
 manifest.json        # identity, version (sidecar reports it at startup), permissions, contributions
 dbx-plugin.toml      # packaging whitelist + backend binary name
-backend/             # Go sidecar: Jolokia client + activemq/* RPC methods
+backend/             # Go sidecar: Jolokia client + STOMP publisher + activemq/* RPC methods
 ui/index.html        # workbench UI (vanilla, DBX theme tokens, zh-CN/en)
 .pi/skills/activemq-web-console/   # requirement baseline: function matrix + protocol evidence
 ```

@@ -3,7 +3,7 @@
   "description": "Browse, send, move and purge ActiveMQ Classic queues and topics from DBX.",
   "icon": "dbx-plugin-activemq/assets/plugin.svg",
   "license": "Apache-2.0",
-  "releaseNotes": "Fixed plugin failing to initialize on 0.1.1 (backend identity version was hardcoded and no longer matched the manifest; the sidecar now reads its version from the packaged manifest.json). Added linux-arm64 support to the local packaging script.",
+  "releaseNotes": "Added sending BytesMessage: byte payloads go out through the broker's STOMP connector (Jolokia's DestinationView only exposes sendTextMessage), with UTF-8/Base64 body encoding in the send dialog and new stomp_port/stomp_ssl connection settings. Text messages keep using Jolokia and behave as before; an unreachable STOMP connector fails loudly instead of degrading to text.",
   "localizations": {
     "zh-CN": {
       "name": "ActiveMQ 控制台",

@@ -227,6 +227,9 @@
       .modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
       .field { display: flex; flex-direction: column; gap: 4px; }
       .field label { font-size: 12px; font-weight: 600; }
+      /* author rule beats the UA [hidden] rule that display:flex would override */
+      .field[hidden] { display: none; }
+      .hint { font-size: 11px; opacity: .7; }
       textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
       .prop-row { display: flex; gap: 6px; }
       .prop-row input { flex: 1; min-width: 0; }
@@ -278,6 +281,10 @@
           send: "Send message", purge: "Purge", del: "Delete", create: "Create", cancel: "Cancel",
           confirm: "Confirm", move: "Move", copyBody: "Copy body",
           sendTitle: "Send message to", body: "Body (text)", properties: "Properties",
+          msgType: "Message type", typeText: "Text — TextMessage", typeBytes: "Bytes — BytesMessage",
+          encoding: "Body encoding", encUtf8: "UTF-8 text", encBase64: "Base64 (decoded)",
+          bodyBytes: "Body (bytes)",
+          bytesHint: "BytesMessage goes out through the broker's STOMP connector (default port 61613), not Jolokia.",
           addProp: "Add property", destKind: "Destination type", queue: "Queue", topic: "Topic",
           destName: "Destination name",
           purgeTitle: "Purge queue", delTitle: "Delete destination",
@@ -310,6 +317,10 @@
           send: "发送消息", purge: "清空", del: "删除", create: "创建", cancel: "取消",
           confirm: "确认", move: "移动", copyBody: "复制内容",
           sendTitle: "发送消息到", body: "消息内容（文本）", properties: "消息属性",
+          msgType: "消息类型", typeText: "文本 — TextMessage", typeBytes: "字节 — BytesMessage",
+          encoding: "内容编码", encUtf8: "UTF-8 文本", encBase64: "Base64 解码",
+          bodyBytes: "消息内容（字节）",
+          bytesHint: "BytesMessage 通过 Broker 的 STOMP 端口发送（默认 61613），不走 Jolokia。",
           addProp: "添加属性", destKind: "目的地类型", queue: "队列", topic: "主题",
           destName: "目的地名称",
           purgeTitle: "清空队列", delTitle: "删除目的地",
@@ -686,7 +697,18 @@
           body: `
             <div class="field"><label>${esc(t.destName)}</label>
               <input data-field="destination" value="${esc(body.destination)}" /></div>
-            <div class="field"><label>${esc(t.body)}</label>
+            <div class="field"><label>${esc(t.msgType)}</label>
+              <select data-field="type" id="msg-type">
+                <option value="text">${esc(t.typeText)}</option>
+                <option value="bytes">${esc(t.typeBytes)}</option>
+              </select></div>
+            <div class="field" id="encoding-field" hidden><label>${esc(t.encoding)}</label>
+              <select data-field="encoding" id="msg-encoding">
+                <option value="utf8">${esc(t.encUtf8)}</option>
+                <option value="base64">${esc(t.encBase64)}</option>
+              </select>
+              <div class="hint">${esc(t.bytesHint)}</div></div>
+            <div class="field"><label id="body-label">${esc(t.body)}</label>
               <textarea data-field="body">{}</textarea></div>
             <div class="field"><label>${esc(t.properties)}</label>
               <div id="prop-rows"></div>
@@ -703,6 +725,8 @@
             await rpc("activemq/send", {
               destination: values.destination,
               kind: state.kind,
+              type: values.type || "text",
+              encoding: values.encoding,
               body: values.body,
               properties,
             });
@@ -715,6 +739,13 @@
         requestAnimationFrame(() => {
           const addBtn = $("#add-prop");
           if (addBtn) addBtn.onclick = () => addPropRow();
+          const type = $("#msg-type");
+          if (type) type.onchange = () => {
+            const bytes = type.value === "bytes";
+            $("#encoding-field").hidden = !bytes;
+            const label = $("#body-label");
+            if (label) label.textContent = bytes ? t.bodyBytes : t.body;
+          };
         });
       }
 

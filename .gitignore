@@ -17,3 +17,6 @@ Thumbs.db
 # 日志与临时文件
 *.log
 *.tmp
+
+# 本地 go build 产物（打包产物在 bin/，安装包在 dist/）
+dbx-plugin-*/backend/activemq

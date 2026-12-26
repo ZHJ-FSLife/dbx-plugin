@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "com.zhjfs.activemq",
   "name": "ActiveMQ Console",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "zhjfs",
   "description": "Browse, send and manage ActiveMQ Classic queues and topics from DBX.",
   "icon": "assets/plugin.svg",
@@ -84,6 +84,22 @@
           "visible_when": { "field": "advanced", "one_of": [true] }
         },
         {
+          "key": "stomp_port",
+          "label": "STOMP port",
+          "type": "number",
+          "default": 61613,
+          "binding": "config",
+          "visible_when": { "field": "advanced", "one_of": [true] }
+        },
+        {
+          "key": "stomp_ssl",
+          "label": "Use TLS for STOMP",
+          "type": "boolean",
+          "default": false,
+          "binding": "config",
+          "visible_when": { "field": "advanced", "one_of": [true] }
+        },
+        {
           "key": "advanced",
           "label": "Show advanced settings",
           "type": "boolean",
@@ -118,6 +134,8 @@
             "password": { "label": "密码" },
             "ssl": { "label": "使用 HTTPS" },
             "jolokia_path": { "label": "Jolokia 路径" },
+            "stomp_port": { "label": "STOMP 端口" },
+            "stomp_ssl": { "label": "STOMP 使用 TLS" },
             "advanced": { "label": "显示高级设置" }
           }
         },
