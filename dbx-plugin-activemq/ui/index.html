@@ -92,7 +92,7 @@
       /* ---------- tables ---------- */
       table { width: 100%; border-collapse: collapse; }
       th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--color-border, #e4e4e7); }
-      th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: color-mix(in srgb, var(--color-foreground, #18181b) 62%, transparent); position: sticky; top: 0; background: var(--color-background, #fff); }
+      th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: color-mix(in srgb, var(--color-foreground, #18181b) 62%, transparent); position: sticky; top: 0; /* z-index is required: .muted cells (opacity<1) create stacking contexts and otherwise paint over the z-index:auto header in tree order */ z-index: 1; background: var(--color-background, #fff); }
       td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       tbody tr:hover { background: color-mix(in srgb, var(--color-foreground, #18181b) 5%, transparent); }
       tbody tr.selectable { cursor: pointer; }
@@ -106,6 +106,8 @@
       th[data-sort] { cursor: pointer; user-select: none; }
       th[data-sort]:hover { opacity: .95; background: color-mix(in srgb, var(--color-foreground, #18181b) 5%, transparent); }
       .sort-ind { font-size: 9px; margin-left: 2px; }
+      th.check, td.check { width: 26px; text-align: center; padding-left: 6px; padding-right: 6px; }
+      th.check input, td.check input { cursor: pointer; }
       .msg-panel {
         flex: none;
         position: relative;
@@ -330,10 +332,14 @@
           confirmPurge: "Permanently delete ALL {n} messages in \"{name}\"? This cannot be undone.",
           confirmPurgeUnknown: "Permanently delete ALL messages in \"{name}\"? This cannot be undone.",
           confirmDelDest: "Delete destination \"{name}\" including any remaining messages? This cannot be undone.",
+          confirmDelSelected: "Delete the {n} selected destinations (including any remaining messages)? This cannot be undone.",
           confirmDelMsg: "Delete message {id} from \"{name}\"? This cannot be undone.",
           confirmMoveMsg: "Move message {id} from \"{name}\" to:",
           confirmMoveOne: "Move 1 message to \"{target}\"",
           moved: "Message moved", deleted: "Deleted", purged: "Queue purged",
+          delSelected: "Delete",
+          bulkDeleted: "Deleted {n} destinations",
+          bulkPartial: "Deleted {ok} of {n}; failed: {names}",
           created: "Created", sent: "Message sent", copied: "Copied",
           errTitle: "Error", notFound: "Destination does not exist yet",
           selector: "Selector (e.g. priority='high')", apply: "Apply",
@@ -369,10 +375,14 @@
           confirmPurge: "确定永久清空队列 “{name}” 中的全部 {n} 条消息？此操作不可撤销。",
           confirmPurgeUnknown: "确定永久清空队列 “{name}” 中的全部消息？此操作不可撤销。",
           confirmDelDest: "确定删除目的地 “{name}”（含残留消息）？此操作不可撤销。",
+          confirmDelSelected: "确定删除选中的 {n} 个目的地（含残留消息）？此操作不可撤销。",
           confirmDelMsg: "确定从 “{name}” 删除消息 {id}？此操作不可撤销。",
           confirmMoveMsg: "将消息 {id} 从 “{name}” 移动到：",
           confirmMoveOne: "移动 1 条消息到 “{target}”",
           moved: "消息已移动", deleted: "已删除", purged: "队列已清空",
+          delSelected: "删除",
+          bulkDeleted: "已删除 {n} 个目的地",
+          bulkPartial: "已删除 {ok}/{n} 个，失败：{names}",
           created: "已创建", sent: "消息已发送", copied: "已复制",
           errTitle: "错误", notFound: "目的地尚不存在",
           selector: "过滤器（如 priority='high'）", apply: "应用",
@@ -393,6 +403,8 @@
         destinations: [],
         messages: null,
         loading: false,
+        // Bulk-delete selection: destination names checked in the list view.
+        checked: new Set(),
       };
 
       let t = STRINGS.en;
@@ -509,6 +521,9 @@
       async function loadDestinations() {
         const result = await rpc("activemq/destinations", { kind: state.kind });
         state.destinations = result.items || [];
+        // Prune checks for destinations that no longer exist (deleted elsewhere).
+        const alive = new Set(state.destinations.map((d) => d.name));
+        [...state.checked].forEach((name) => { if (!alive.has(name)) state.checked.delete(name); });
       }
       async function loadMessages() {
         if (!state.selected) { state.messages = null; return; }
@@ -575,16 +590,21 @@
         return `<th class="${cls}" data-sort="${key}">${esc(label)}<span class="sort-ind">${ind}</span></th>`;
       }
 
-      function destinationRows() {
+      function visibleDestinations() {
         const keyword = state.search.toLowerCase();
-        const list = keyword
+        return keyword
           ? state.destinations.filter((d) => d.name.toLowerCase().includes(keyword))
           : state.destinations;
-        const sorted = applySort(list);
-        if (!sorted.length) return `<tr><td colspan="7" class="empty">${esc(t.noDest)}</td></tr>`;
+      }
+
+      function destinationRows() {
+        const sorted = applySort(visibleDestinations());
+        if (!sorted.length) return `<tr><td colspan="8" class="empty">${esc(t.noDest)}</td></tr>`;
         return sorted.map((d) => {
           const selected = state.selected?.name === d.name;
+          const checked = state.checked.has(d.name);
           return `<tr class="selectable ${selected ? "selected" : ""}" data-name="${esc(d.name)}">
+            <td class="check"><input type="checkbox" data-check="${esc(d.name)}" ${checked ? "checked" : ""} /></td>
             <td>${esc(d.name)}${d.dlq ? `<span class="badge">${esc(t.dlqBadge)}</span>` : ""}</td>
             <td class="num">${fmt(d.pending)}</td>
             <td class="num">${fmt(d.consumers)}</td>
@@ -613,12 +633,14 @@
           <div class="toolbar">
             <input id="search" placeholder="${esc(t.search)}" value="${esc(state.search)}" style="min-width:220px" />
             <div class="grow"></div>
+            <button class="btn danger" id="bulk-delete" disabled>${esc(t.delSelected)}</button>
             ${canStore ? `<button class="btn" id="global-history">${esc(t.history)}</button>` : ""}
             <button class="btn primary" id="new-dest">${esc(t.newDest)}</button>
           </div>
           <div class="dest-list">
             <table>
               <thead><tr>
+                <th class="check"><input type="checkbox" id="check-all" title="${esc(t.delSelected)}" /></th>
                 ${sortTh("name", t.name)}${sortTh("pending", t.pending, "num")}${sortTh("consumers", t.consumers, "num")}
                 ${sortTh("enqueued", t.enqueued, "num")}${sortTh("dequeued", t.dequeued, "num")}
                 ${sortTh("memoryPercent", t.mem, "num")}<th>${esc(t.actions)}</th>
@@ -714,6 +736,14 @@
           bindRowEvents();
         };
         $("#new-dest").onclick = () => createDestinationDialog();
+        $("#bulk-delete").onclick = () => bulkDeleteDialog().catch(showError);
+        $("#check-all").onchange = (e) => {
+          const visible = visibleDestinations().map((d) => d.name);
+          if (e.target.checked) visible.forEach((name) => state.checked.add(name));
+          else visible.forEach((name) => state.checked.delete(name));
+          $("#rows").innerHTML = destinationRows();
+          bindRowEvents();
+        };
         const globalHistoryBtn = $("#global-history");
         if (globalHistoryBtn) globalHistoryBtn.onclick = () => globalHistoryDialog().catch(showError);
         document.querySelectorAll("th[data-sort]").forEach((th) => {
@@ -732,16 +762,38 @@
         bindRowEvents();
       }
 
+      function syncBulkUi() {
+        const button = $("#bulk-delete");
+        if (button) button.disabled = state.checked.size === 0;
+        const all = $("#check-all");
+        if (all) {
+          const visible = visibleDestinations().map((d) => d.name);
+          const checkedVisible = visible.filter((name) => state.checked.has(name)).length;
+          all.checked = visible.length > 0 && checkedVisible === visible.length;
+          all.indeterminate = checkedVisible > 0 && checkedVisible < visible.length;
+        }
+      }
+
       function bindRowEvents() {
         document.querySelectorAll("#rows tr.selectable").forEach((row) => {
           const name = row.dataset.name;
           const dest = state.destinations.find((d) => d.name === name);
+          const check = row.querySelector("[data-check]");
+          if (check) {
+            check.onclick = (e) => {
+              e.stopPropagation();
+              if (check.checked) state.checked.add(name);
+              else state.checked.delete(name);
+              syncBulkUi();
+            };
+          }
           row.querySelector('[data-act="open"]').onclick = (e) => { e.stopPropagation(); openDestination(dest); };
           row.querySelector('[data-act="send"]').onclick = (e) => { e.stopPropagation(); sendDialog(dest); };
           row.querySelector('[data-act="purge"]').onclick = (e) => { e.stopPropagation(); purgeDialog(dest); };
           row.querySelector('[data-act="delete"]').onclick = (e) => { e.stopPropagation(); deleteDestinationDialog(dest); };
           row.onclick = () => openDestination(dest);
         });
+        syncBulkUi();
       }
 
       function bindMessageEvents() {
@@ -1003,10 +1055,10 @@
         const selected = () => (select.value === "" ? null : entries[Number(select.value)]);
         const resend = $("#history-resend", mask);
         // The first option (value="") is the blank template: picking it
-        // resets the form to defaults — empty body, no properties, text/utf8 —
+        // resets the form to defaults — body {}, no properties, text/utf8 —
         // instead of refilling a history entry. Destination is left alone.
         const blankTemplate = () => {
-          $("[data-field=body]", mask).value = "";
+          $("[data-field=body]", mask).value = "{}";
           if (type) type.value = "text";
           const encoding = $("#msg-encoding", mask);
           if (encoding) encoding.value = "utf8";
@@ -1162,10 +1214,36 @@
         if (!ok) return;
         try {
           await rpc("activemq/deleteDestination", { destination: dest.name, kind: state.kind });
+          state.checked.delete(dest.name);
           toast(t.deleted);
           if (state.selected?.name === dest.name) { state.selected = null; state.messages = null; }
           await withLoading(loadDestinations, renderDestinations)();
         } catch (error) { showError(error); }
+      }
+
+      // Bulk delete: one confirm for the whole selection, then delete each
+      // destination in sequence. A partial failure keeps going and reports
+      // which names failed — one bad destination must not abort the rest.
+      async function bulkDeleteDialog() {
+        const names = [...state.checked];
+        if (!names.length) return;
+        const preview = names.slice(0, 8).join(", ") + (names.length > 8 ? ` …(+${names.length - 8})` : "");
+        const impact = t.confirmDelSelected.replace("{n}", names.length) + `\n${preview}`;
+        const ok = await confirmDialog({ title: t.delTitle, impact, confirmLabel: t.del, danger: true });
+        if (!ok) return;
+        const failed = [];
+        for (const name of names) {
+          try {
+            await rpc("activemq/deleteDestination", { destination: name, kind: state.kind });
+            state.checked.delete(name);
+            if (state.selected?.name === name) { state.selected = null; state.messages = null; }
+          } catch (error) {
+            failed.push(`${name}: ${error?.message || error}`);
+          }
+        }
+        if (failed.length) toast(t.bulkPartial.replace("{ok}", names.length - failed.length).replace("{n}", names.length).replace("{names}", failed.join("; ")), true);
+        else toast(t.bulkDeleted.replace("{n}", names.length));
+        await withLoading(loadDestinations, renderDestinations)();
       }
 
       async function deleteMessageDialog(message) {
@@ -1300,6 +1378,7 @@
           state.selected = null;
           state.messages = null;
           state.search = "";
+          state.checked.clear();
           await withLoading(loadDestinations, renderDestinations)();
         } else {
           await withLoading(loadOverview, renderOverview)();
@@ -1331,6 +1410,7 @@
           state.connectionId = next;
           state.selected = null;
           state.messages = null;
+          state.checked.clear();
           init().catch(showError);
         }
       });

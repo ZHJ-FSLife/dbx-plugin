@@ -41,7 +41,16 @@ const dbxPlugin = {
   invoke: async (method, params) => {
     rpcCalls.push({ method, params });
     if (method === "activemq/overview") return { broker: { BrokerName: "smoke" } };
-    if (method === "activemq/destinations") return { items: [{ name: "orders", pending: 3, consumers: 1, enqueued: 10, dequeued: 7 }] };
+    if (method === "activemq/destinations") return { items: [
+      { name: "orders", pending: 3, consumers: 1, enqueued: 10, dequeued: 7 },
+      { name: "payments", pending: 0, consumers: 0, enqueued: 2, dequeued: 2 },
+      { name: "events", pending: 1, consumers: 1, enqueued: 5, dequeued: 4 },
+    ] };
+    if (method === "activemq/deleteDestination") {
+      const name = params.destination;
+      if (name === "events") throw new Error("broker refused");
+      return { success: true };
+    }
     if (method === "activemq/browse") return { messages: [], truncated: false, total: 0 };
     if (method === "activemq/send") {
       if (failNextSend) { failNextSend = false; throw new Error("boom: send refused"); }
@@ -142,11 +151,11 @@ assert.equal($("#prop-rows .prop-row").querySelectorAll("input")[0].value, "prio
 assert.equal($("#send-history").value, "0", "prefilled entry not selected in the dropdown");
 assert.equal($("#history-resend").disabled, false, "resend disabled despite default refill");
 
-// the first option is the blank template: picking it clears the form
+// the first option is the blank template: picking it restores the default body
 const histSel = $("#send-history");
 histSel.value = "";
 histSel.dispatchEvent(new window.Event("change"));
-assert.equal($("[data-field=body]").value, "", "blank template did not clear the body");
+assert.equal($("[data-field=body]").value, "{}", "blank template must restore the default body {}");
 assert.equal($("#prop-rows").children.length, 0, "blank template did not clear properties");
 assert.equal($("[data-field=type]").value, "text", "blank template did not reset the type");
 assert.equal($("[data-field=destination]").value, "orders", "blank template must keep the destination");
@@ -212,3 +221,50 @@ await sleep(60);
 assert.ok($(".msg-panel"), "panel did not reopen from the queue row after Close");
 
 console.log("SMOKE OK — panel close/reopen works");
+
+// ---- 7. bulk delete: checkboxes, gated button, partial failure ----
+const rows7 = document.querySelectorAll("#rows tr.selectable");
+assert.equal(rows7.length, 3, "expected 3 destination rows");
+const bulkBtn = $("#bulk-delete");
+assert.ok(bulkBtn, "bulk delete button missing");
+assert.ok(bulkBtn.disabled, "bulk delete must start disabled");
+
+// select-all header checkbox checks every visible row
+const checkAll = $("#check-all");
+checkAll.checked = true;
+checkAll.dispatchEvent(new window.Event("change"));
+assert.equal(bulkBtn.disabled, false, "button must enable after select-all");
+assert.equal(document.querySelectorAll("#rows [data-check]:checked").length, 3, "select-all did not check all rows");
+
+// uncheck one row via its own checkbox → button stays on, header goes indeterminate
+const eventsBox = document.querySelector('#rows [data-check="events"]');
+eventsBox.checked = false;
+eventsBox.dispatchEvent(new window.Event("click"));
+assert.equal(bulkBtn.disabled, false, "button must stay enabled with 2 of 3 checked");
+assert.equal(checkAll.indeterminate, true, "header must be indeterminate with a partial selection");
+
+// uncheck the rest → button gates again
+document.querySelectorAll("#rows [data-check]:checked").forEach((box) => {
+  box.checked = false;
+  box.dispatchEvent(new window.Event("click"));
+});
+assert.ok(bulkBtn.disabled, "button must disable when nothing is checked");
+
+// select all three and delete: events fails on the broker, the rest must go through
+checkAll.checked = true;
+checkAll.dispatchEvent(new window.Event("change"));
+assert.equal($("#bulk-delete").disabled, false, "button must enable with rows checked");
+$("#bulk-delete").click();
+await sleep(30);
+assert.ok($(".modal-mask"), "bulk delete must ask for confirmation first");
+assert.ok($(".modal-mask .impact").textContent.includes("3"), "confirmation must state the selection count");
+$('.modal-mask [data-act="ok"]').click();
+await sleep(60);
+
+const dels = rpcCalls.filter((c) => c.method === "activemq/deleteDestination");
+assert.deepEqual(dels.map((c) => c.params.destination).sort(), ["events", "orders", "payments"], "bulk delete did not issue one call per selection");
+// orders + payments were deleted (selection dropped); events failed and stays checked
+assert.equal(document.querySelectorAll("#rows [data-check]:checked").length, 1, "only the failed destination must stay checked");
+assert.equal($("#bulk-delete").disabled, false, "button must stay enabled while the failed selection remains");
+assert.ok($("#toast-root").textContent.includes("broker refused"), "partial failure must be surfaced");
+console.log("SMOKE OK — bulk delete");
