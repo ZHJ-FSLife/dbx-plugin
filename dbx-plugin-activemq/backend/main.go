@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	dbxpluginsdk "github.com/t8y2/dbx/plugins/sdk/go/dbx-plugin-sdk"
 )
@@ -391,6 +394,10 @@ func browse(s *session, values map[string]any) (any, *dbxpluginsdk.PluginError) 
 	}
 	total := len(rows)
 	truncated := total > limit
+	// Newest first: JMSTimestamp is the broker's enqueue order; sorting
+	// before the limit means the truncated view keeps the newest messages
+	// (the old head-slice kept the oldest 200 instead).
+	sortNewestFirst(rows)
 	if truncated {
 		rows = rows[:limit]
 	}
@@ -399,6 +406,44 @@ func browse(s *session, values map[string]any) (any, *dbxpluginsdk.PluginError) 
 		messages = append(messages, normalizeMessage(row))
 	}
 	return map[string]any{"messages": messages, "truncated": truncated, "total": total}, nil
+}
+
+// sortNewestFirst orders browse rows descending by JMSTimestamp. Stable, so
+// rows with equal (or missing) timestamps keep the broker's order.
+func sortNewestFirst(rows []map[string]any) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		return messageTimestamp(rows[i]) > messageTimestamp(rows[j])
+	})
+}
+
+// messageTimestamp extracts JMSTimestamp as a comparable float. Jolokia
+// returns it as a JSON number, but tolerate string and missing values so a
+// broker oddity can never panic the sort.
+func messageTimestamp(row map[string]any) float64 {
+	switch v := row["JMSTimestamp"].(type) {
+	case float64:
+		return v
+	case int64:
+		return float64(v)
+	case int:
+		return float64(v)
+	case json.Number:
+		f, _ := v.Float64()
+		return f
+	case string:
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			return f
+		}
+		// Jolokia serialises JMSTimestamp as an ISO-8601 instant
+		// ("2026-12-28T07:36:55.741Z") — the format the broker actually
+		// returns; numeric parsing alone sorted every row as 0 (no-op).
+		if ts, err := time.Parse(time.RFC3339Nano, v); err == nil {
+			return float64(ts.UnixMilli())
+		}
+		return 0
+	default:
+		return 0
+	}
 }
 
 // normalizeMessage flattens the CompositeData returned by QueueView.browse()
@@ -538,7 +583,7 @@ func sendBytes(s *session, values map[string]any, name, kind string) (any, *dbxp
 	client, err := dialStomp(s.conn)
 	if err != nil {
 		return nil, dbxpluginsdk.NewError(-32001, fmt.Sprintf(
-			"STOMP connect failed: %v — a BytesMessage needs the broker's STOMP transport connector (port %d on stock configs; check the connection's stomp_port/stomp_ssl settings)",
+			"STOMP connect failed: %v — a BytesMessage needs the broker's STOMP transport connector (port %d on stock configs). Check: 1) the connector exists in activemq.xml (stomp://0.0.0.0:61613); 2) the connection's advanced stomp_port/stomp_ssl match it; 3) if the error shows [::1]/IPv6, set the connection host to 127.0.0.1 (IPv4)",
 			err, stompPort(s.conn)))
 	}
 	defer client.close()

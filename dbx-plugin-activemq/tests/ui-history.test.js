@@ -84,11 +84,17 @@ test("key separates entries that differ in type, encoding, destination or proper
   assert.equal(SendHistory.key(base), SendHistory.key(entry()));
 });
 
-test("preview renders time, destination, type and a bounded single-line body", () => {
+test("preview renders a status mark, date-time, destination, type and a bounded body", () => {
   const at = new Date("2026-12-26T11:05:00.000Z");
-  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  const p = (n) => String(n).padStart(2, "0");
+  const stamp = `${p(at.getMonth() + 1)}-${p(at.getDate())} ${p(at.getHours())}:${p(at.getMinutes())}`;
   const short = SendHistory.preview(entry({ type: "bytes", body: "line1\nline2" }));
-  assert.equal(short, `${time} · orders · bytes · line1 line2`);
+  assert.equal(short, `✓ ${stamp} · orders · bytes · line1 line2`);
+  const failed = SendHistory.preview(entry({ status: "failed" }));
+  assert.ok(failed.startsWith("✗ "), "failed entry must be marked");
+  const noDest = SendHistory.preview(entry(), 80, false);
+  assert.ok(!noDest.includes("orders"), "destination must be droppable for the sidebar preview");
+  assert.ok(noDest.includes("hello"), "body lost when the destination is dropped");
 
   const long = SendHistory.preview(entry({ body: "y".repeat(100) }), 10);
   assert.ok(long.endsWith("…"));
@@ -99,4 +105,28 @@ test("preview renders time, destination, type and a bounded single-line body", (
 test("preview survives a missing timestamp or body", () => {
   assert.ok(SendHistory.preview({ destination: "q", body: "" }).includes("--:--"));
   assert.ok(SendHistory.preview({ destination: "q", body: "" }).endsWith("· text ·"));
+});
+test("status is not part of the dedupe key: a retry flips failed to ok", () => {
+  const failed = entry({ status: "failed" });
+  const ok = entry({ status: "ok", at: "2026-12-26T12:00:00.000Z" });
+  assert.equal(SendHistory.key(failed), SendHistory.key(ok), "status must not split dedupe");
+  const list = SendHistory.push([failed], ok);
+  assert.equal(list.length, 1, "retry of the same payload must replace, not duplicate");
+  assert.equal(list[0].status, "ok");
+  assert.equal(list[0].at, "2026-12-26T12:00:00.000Z");
+});
+test("scope filters by connection, kind and destination independently", () => {
+  const list = [
+    entry({ destination: "orders" }),
+    entry({ destination: "payments", connectionId: "conn-2" }),
+    entry({ destination: "orders", kind: "Topic" }),
+    entry({ destination: "other" }),
+  ];
+  const byDest = SendHistory.scope(list, { connectionId: "conn-1", kind: "Queue", destination: "orders" });
+  assert.deepEqual(Array.from(byDest, (e) => e.destination), ["orders"]);
+  const byConn = SendHistory.scope(list, { connectionId: "conn-1" });
+  assert.equal(byConn.length, 3, "conn-2 entry must be excluded");
+  const all = SendHistory.scope(list, {});
+  assert.equal(all.length, 4);
+  assert.equal(SendHistory.scope(null, {}).length, 0);
 });

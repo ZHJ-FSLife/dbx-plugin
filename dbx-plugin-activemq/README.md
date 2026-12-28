@@ -14,7 +14,7 @@ byte-message operation.
 |------|----------|
 | Overview | uptime, memory/store usage bars, queue/topic/connection/consumer counts, health |
 | Destinations | queue & topic lists with pending / consumers / enqueued / dequeued / memory %, search, DLQ badge |
-| Messages | browse (read-only) with JMS selector filter, detail drawer (body / JMS headers / properties), copy body |
+| Messages | browse (read-only, **newest first**) with JMS selector filter, closable bottom panel, detail drawer (body / JMS headers / properties), copy body |
 | Operations | send text (Jolokia) or **BytesMessage** (STOMP, UTF-8 or Base64 body) with custom properties, **send history with one-click resend**, move (DLQ recovery), purge, single-message delete, create/delete destination |
 | Safety | every destructive action shows a confirmation dialog with the impact (message count / destination) |
 
@@ -54,13 +54,33 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
 - Known limitation: JMX `browse()` reports a BytesMessage with an empty body
   (`Text` is null), so the detail drawer shows no payload for it; consumers
   still receive the full bytes.
-- **Send history**: the dialog keeps a picker of previous sends (destination,
-  type, encoding, body, properties) with a refill and a one-click *Resend*.
-  Entries go through the host `storage` KV (`plugin-data/<id>` — the sandbox
-  forbids `localStorage`), are recorded **only after a successful send**, and
-  are scoped to the current connection and destination kind. Last 20 per scope,
-  deduplicated by content; a body over 128 KB is not recorded because it could
-  not be resent faithfully.
+- **Send history**: recorded after **every** send (success *and* failure — a
+  failed send keeps the payload so it can be fixed and retried without
+  retyping), through the host `storage` KV (`plugin-data/<id>` — the sandbox
+  forbids `localStorage`; needs the `host.storage` permission, without it no
+  history is ever kept). Entries carry destination, kind, type, encoding,
+  body, properties and an `ok`/`failed` status (shown as ✓/✗ in previews;
+  the dedupe key ignores status, so retrying the same payload flips failed →
+  ok instead of duplicating). Capped at 20 (a body over 128 KB is not
+  recorded because it could not be resent faithfully). Two surfaces:
+  - the **send dialog** lists sends to *that* destination (connection + kind
+    + destination scoped) and **refills the newest entry by default**, so a
+    repeat send is open → Send; the picker refills for editing and *Resend*
+    sends the stored payload as-is. Sends are **sticky**: OK runs the send
+    and shows a ✓/✗ status line inside the dialog — only Cancel or an
+    outside click closes it;
+  - the **list view** has a global *Send history* dialog (wide, newest
+    first) with every recorded send on the connection, each row showing its
+    status badge and offering *Refill* (open the dialog with the entry
+    loaded) or one-click *Resend*, which updates the row in place — no need
+    to find the queue first.
+- **Bottom message panel**: a *Close* button dismisses it entirely (drop the
+  selection); clicking a queue row again reopens it with a fresh browse — the
+  resized height persists across close/reopen. The browse list is **sorted
+  newest-first by JMSTimestamp before the 200-row truncation**, so the view
+  keeps the newest messages instead of the oldest 200. Jolokia returns
+  `JMSTimestamp` as an ISO-8601 instant (not a number), which the sort
+  parser handles explicitly.
 - Two bugs surfaced while adding it and are fixed here: custom properties were
   always dropped (they were read from the modal *after* `close()` detached it,
   so the list was always empty), and the body was `.trim()`ed, which silently
