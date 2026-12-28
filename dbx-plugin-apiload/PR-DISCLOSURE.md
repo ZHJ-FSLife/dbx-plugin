@@ -7,7 +7,10 @@
 ## Title
 
 ```
-Add com.zhjfs.apiload@<version> candidate (5 platforms) + publisher zhjfs + autoUpdate source
+# 更新版（常用）：
+Add com.zhjfs.apiload@<version> candidate (5 platforms)
+# 真正的首次上架才追加：+ publisher zhjfs + autoUpdate source
+# （本仓 autoUpdate 已被 dbx-store#729 禁用，后续版本不会再带上这两项）
 ```
 
 ## Body
@@ -37,7 +40,7 @@ API Load Test turns a pasted curl command into a load test inside DBX:
 - **Results**: threshold verdict (p95 / error rate, red/green with reasons), log-bucket latency histogram (percentile interpolation error <5%, verified against exact values), error breakdown (timeout/connect/4xx/5xx/other), status distribution, TOP slow/failed samples.
 - **History**: last 20 runs stored in `host.storage` as full summaries (size-aware trimming under a 180KB budget; single-value cap is 256KiB); rows replay the full results view; baseline diff compares against the last passing run.
 
-This is a first listing; the PR also adds `publishers/zhjfs.json` and registers the monorepo source in `automation/plugin-sources.json` (`metadataPath` in the plugin subdirectory, `autoUpdate: true`).
+First-listing only: the PR also adds `publishers/zhjfs.json` and registers the monorepo source in `automation/plugin-sources.json` (`metadataPath` in the plugin subdirectory). For updates, submit only `candidates/com.zhjfs.apiload.json` — `autoUpdate` is disabled for this repo (dbx-store#729), so the candidate PR is always opened by hand.
 
 ## Permissions, data access, and network access
 

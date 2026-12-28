@@ -67,7 +67,7 @@ dbx-plugin package .                   # windows-x64（本机打包）
 1. （在已确认合并的 main 上）递增 `manifest.json` 的 `version` → commit + push
 2. `gh release create <插件前缀>vX.Y.Z ...` 创建 Release → CI 自动构建 5 平台候选并上传 `release-candidates.json`
    （tag 前缀：一律 `<name>-v*`——activemq 自 v0.1.3 起从裸 `v*` 切换，`release-activemq.yml` 的 `if` 同步改为 `startsWith 'activemq-v'`；apiload 用 `apiload-v*`，各 workflow 的 `if` 条件对应前缀）
-3. 商店候选 PR：首次需手提（`candidates/` + `publishers/` + `automation/plugin-sources.json` 注册）；autoUpdate 注册后新版本由同步 workflow 每小时自动开 PR。⚠️ **本仓 `plugin-sources` 只有一条目且 `metadataPath` 指向 activemq**——自动同步给 apiload 生成的候选会带上 ActiveMQ 的名字/图标（2026-12 实锤，自动 PR #714），**apiload 发版必须手提候选 PR，并先查/处理撞车的自动 PR**，直到维护者加一仓第二条目
+3. 商店候选 PR：**一律手提**（`candidates/<plugin-id>.json`；首次上架另加 `publishers/` + `automation/plugin-sources.json` 注册）。本仓 `autoUpdate` 已在 [dbx-store#729](https://github.com/t8y2/dbx-store/pull/729) 被禁用（单条目 `metadataPath` 指 activemq，覆盖不了两插件——自动同步曾给 apiload 带上 ActiveMQ 元数据，#714 实锤），因此**没有自动候选 PR，也不存在撞车问题**；发版后仍建议 `gh pr list --repo t8y2/dbx-store --search "<plugin-id> in:title" --state open` 确认无意外 PR。若将来维护者改为一仓多条目 + autoUpdate，再切回自动流程
 4. 维护者审核 → Ed25519 签名 → 合并上架
 
 **硬规则**：旧 Release 资产不可覆盖；同 ID 同版本不可替换；`.dbxp` 不进 Git。
@@ -76,8 +76,8 @@ dbx-plugin package .                   # windows-x64（本机打包）
 
 ### 商店状态
 
-- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：在架 **0.1.2**（候选 PR [t8y2/dbx-store#680](https://github.com/t8y2/dbx-store/pull/680) 已合并，`autoUpdate` 已注册）；**0.1.3 候选 PR [#780](https://github.com/t8y2/dbx-store/pull/780) 审核中**（手提，发版前查过无自动 PR 撞车；发版 tag 已切 `activemq-v0.1.3`）
-- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：v0.1.0 候选 PR [#702](https://github.com/t8y2/dbx-store/pull/702) **已合并上架**（含一仓多插件注册方式问询）；v0.1.2 候选 PR [#719](https://github.com/t8y2/dbx-store/pull/719) **已合并上架**（v0.1.1 的 #713 发版前发现 bug 已关闭、由 0.1.2 取代；metadataPath 串元数据的自动 PR #714 已关闭）
+- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：在架 **0.1.3**（候选 PR [#780](https://github.com/t8y2/dbx-store/pull/780) 已合并）；**0.1.4 候选 PR [#789](https://github.com/t8y2/dbx-store/pull/789) 审核中**（手提，发版前查过无撞车；发送历史 + 批量删除 + 消息倒序版）
+- 插件 `com.zhjfs.apiload`（publisher: zhjfs）：在架 **v0.1.2**（候选 PR [#719](https://github.com/t8y2/dbx-store/pull/719) 已合并；v0.1.1 的 #713 发版前发现 bug 已关闭、由 0.1.2 取代；串元数据的自动 PR #714 已关闭）
 
 ## 新增插件
 

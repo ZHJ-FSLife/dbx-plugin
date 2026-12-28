@@ -33,7 +33,7 @@
 
 > **多插件同步的已知限制**：`plugin-sources.json` 按**仓库**注册且 `discover-plugin-releases.mjs` 每仓只取**最新一个**含 `release-candidates.json` 的 Release。两插件交替发版时理论上可能漏同步（sync 是每小时幂等全量跑，通常能兜住）。加第二个插件前，先向 dbx-store 维护者确认 monorepo 多插件的注册方式（是否一仓多条目）。
 >
-> **2026-12 实锤（一仓一条目 + metadataPath 指 activemq）**：同步 workflow 给 apiload 生成的候选带的是 **ActiveMQ Console** 的 name/icon/localizations/releaseNotes——自动 PR t8y2/dbx-store#714 与手提的 #713 逐 key diff 坐实。结论：**apiload 发版必须手提候选 PR，且发版后先查自动 PR 是否撞车**（`gh pr list --repo t8y2/dbx-store --search "<plugin-id> in:title" --state open`）；撞车时 fork 无权关上游 PR，只能评论警示请维护者关（案例：#714 评论后待关）。
+> **2026-12 实锤（一仓一条目 + metadataPath 指 activemq）**：同步 workflow 给 apiload 生成的候选带的是 **ActiveMQ Console** 的 name/icon/localizations/releaseNotes——自动 PR t8y2/dbx-store#714 与手提的 #713 逐 key diff 坐实。根因是 `plugin-sources.json` 按仓库注册、单条目 `metadataPath` 只能指一个插件；**后续维护者已在 #729 把本仓 `autoUpdate` 整个禁用，两插件一律手提、不再有撞车问题**（查意外 PR 的命令仍值得跑：`gh pr list --repo t8y2/dbx-store --search "<plugin-id> in:title" --state open`）。历史教训：撞车时 fork 无权关上游 PR，只能评论警示请维护者关（案例：#714 评论后待关）。
 
 根 workflow 模板（已验证可跑通 5 平台矩阵）：
 
@@ -108,6 +108,8 @@ dbx-plugin dev --path . --data-dir /tmp/my-plugin-dev
 候选包可放 GitHub Releases/CDN/对象存储，但**不要把 .dbxp 提交到 Git 历史**。
 
 ### 第二步：让 dbx-store 自动创建候选 PR
+
+> **本仓现状（2026-12，dbx-store#729）**：`plugin-sources.json` 单条目 `metadataPath` 只能指一个插件，曾给 apiload 候选串上 ActiveMQ 元数据（#714），维护者已把本仓 `autoUpdate` 整个禁用——**本仓两个插件发版一律走「首次上架」式手提候选 PR**，不存在自动 PR 撞车。以下自动机制描述仅适用于 `autoUpdate: true` 的仓库。
 
 - dbx-store 同步 Workflow 定期检查 `automation/plugin-sources.json` 中已注册且 `autoUpdate: true` 的公开插件仓库
 - 读取最新 Release 的 `release-candidates.json`，创建或更新唯一的 `candidates/<plugin-id>.json`
@@ -273,7 +275,7 @@ gh release download vX.Y.Z --repo <owner>/<repo> \
 node -e "const c=require('<tmp>/release-candidates.json');\
   console.log(c.plugin.id, c.plugin.version, c.artifacts.length + ' targets')"
 
-# 4b. 查自动同步有没有抢先开 PR（多插件 metadataPath 陷阱，见「Monorepo 多插件仓库布局」）
+# 4b. 查有没有意外的自动 PR（本仓 autoUpdate 已在 #729 禁用，通常为空；见「Monorepo 多插件仓库布局」）
 gh pr list --repo t8y2/dbx-store --search "<plugin-id> in:title" --state open
 # 有自动 PR → 评论警示（fork 无权关上游 PR）请维护者关，用手提 PR 顶上；没有 → 可等自动或直接手提
 ```
@@ -327,7 +329,7 @@ gh pr create --repo t8y2/dbx-store --head <你>:<branch> \
 
 之后：维护者审核 → 签名 workflow 回写 `plugins/`+`catalog/` → 合并上架。fork PR 的 CI 首次可能显示 "no checks reported"（GitHub 对 fork PR 需维护者手动放行），属正常。
 
-**autoUpdate 生效后**，后续版本只需步骤 1-4：同步 workflow 每小时自动开候选 PR，不再手提。
+**autoUpdate 生效后**（`autoUpdate: true` 的仓库），后续版本只需步骤 1-4：同步 workflow 每小时自动开候选 PR，不再手提。**本仓 autoUpdate 已被 #729 禁用，不适用——每次都走上面的手提流程**（步骤 5-9）。
 
 ### PR 标题与正文（必须照商店官方模板）
 

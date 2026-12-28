@@ -60,9 +60,9 @@ gh release download vX.Y.Z --pattern release-candidates.json --dir <tmp> --clobb
 ```
 bump manifest.version → commit + push → gh release create vX.Y.Z
 → CI（release-<插件>.yml，working-directory 指子目录）构建 5 平台 + release-candidates.json
-→ 首次：手提 dbx-store PR（candidates/ + publishers/ + plugin-sources.json 注册）
-  之后：autoUpdate 每小时自动开候选 PR——⚠️ 本仓 metadataPath 指 activemq，
-  apiload 的自动候选会带错元数据（#714 实锤）：apiload 发版必须手提并处理撞车的自动 PR
+→ 手提 dbx-store PR（candidates/ + 首次另加 publishers/ + plugin-sources.json 注册）
+  ⚠️ 本仓 autoUpdate 已被 #729 禁用（单 metadataPath 覆盖不了两插件，#714 串过元数据），
+  两插件发版一律手提，无自动候选 PR；发版后 gh pr list 查意外 PR
 → 维护者审核 + Ed25519 签名 → 合并上架
 ```
 

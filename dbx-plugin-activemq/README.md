@@ -15,7 +15,7 @@ byte-message operation.
 | Overview | uptime, memory/store usage bars, queue/topic/connection/consumer counts, health |
 | Destinations | queue & topic lists with pending / consumers / enqueued / dequeued / memory %, search, DLQ badge |
 | Messages | browse (read-only, **newest first**) with JMS selector filter, closable bottom panel, detail drawer (body / JMS headers / properties), copy body |
-| Operations | send text (Jolokia) or **BytesMessage** (STOMP, UTF-8 or Base64 body) with custom properties, **send history with one-click resend**, move (DLQ recovery), purge, single-message delete, create/delete destination |
+| Operations | send text (Jolokia) or **BytesMessage** (STOMP, UTF-8 or Base64 body) with custom properties, **send history with one-click resend**, **bulk delete** (checkbox multi-select + gated Delete button, one confirmation for the whole selection), move (DLQ recovery), purge, single-message delete, create/delete destination |
 | Safety | every destructive action shows a confirmation dialog with the impact (message count / destination) |
 
 Evidence for each capability, the protocol decisions, and known degradations are
@@ -66,7 +66,10 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
   - the **send dialog** lists sends to *that* destination (connection + kind
     + destination scoped) and **refills the newest entry by default**, so a
     repeat send is open → Send; the picker refills for editing and *Resend*
-    sends the stored payload as-is. Sends are **sticky**: OK runs the send
+    sends the stored payload as-is. Picking the first option (the blank
+    template, labelled “默认”) restores the default body `{}` — the same
+    value the form starts with — instead of leaving it empty. Sends are
+    **sticky**: OK runs the send
     and shows a ✓/✗ status line inside the dialog — only Cancel or an
     outside click closes it;
   - the **list view** has a global *Send history* dialog (wide, newest
@@ -74,6 +77,13 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
     status badge and offering *Refill* (open the dialog with the entry
     loaded) or one-click *Resend*, which updates the row in place — no need
     to find the queue first.
+- **Bulk delete**: the destination lists have a checkbox column (header
+  select-all with an indeterminate state, scoped to the currently filtered
+  rows) and a Delete button that stays disabled until something is checked.
+  One confirmation covers the whole selection (count + first names), then
+  one `deleteDestination` call per item; a partial failure does not abort the
+  rest — failed destinations stay checked and are surfaced in a toast so
+  they can be retried directly.
 - **Bottom message panel**: a *Close* button dismisses it entirely (drop the
   selection); clicking a queue row again reopens it with a fresh browse — the
   resized height persists across close/reopen. The browse list is **sorted
@@ -85,6 +95,12 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
   always dropped (they were read from the modal *after* `close()` detached it,
   so the list was always empty), and the body was `.trim()`ed, which silently
   changed a bytes payload that legitimately ends in whitespace.
+- **Sticky header paint order**: the message-panel header cells overlap row
+  content unless the sticky `th` has its own `z-index` — row cells with
+  `opacity < 1` (the `.muted` timestamp/correlation columns) create stacking
+  contexts and, at `z-index: auto`, paint over the header in tree order.
+  Fixed with `z-index: 1` on `th`; `tests/header-overlap.check.mjs` guards it
+  by asserting `elementFromPoint` at every header cell resolves to the `th`.
 
 ## Develop
 
@@ -105,6 +121,11 @@ ACTIVEMQ_IT=1 go test -run Integration ./   # + live broker (STOMP + Jolokia)
 cd ..
 node --test                                 # UI send-history helpers (extracted
                                             # from ui/index.html, no DOM needed)
+node tests/ui-dialog.smoke.mjs              # full dialog flows (needs jsdom:
+                                            # npm i --no-save jsdom)
+node tests/header-overlap.check.mjs         # sticky-header paint-order guard
+                                            # (needs puppeteer-core + Chrome:
+                                            # npm i --no-save puppeteer-core)
 ```
 
 > On a 32-bit Go toolchain, set `GOARCH=amd64`: the bundled Go SDK does not
