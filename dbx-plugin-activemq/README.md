@@ -15,7 +15,7 @@ byte-message operation.
 | Overview | uptime, memory/store usage bars, queue/topic/connection/consumer counts, health |
 | Destinations | queue & topic lists with pending / consumers / enqueued / dequeued / memory %, search, DLQ badge |
 | Messages | browse (read-only) with JMS selector filter, detail drawer (body / JMS headers / properties), copy body |
-| Operations | send text (Jolokia) or **BytesMessage** (STOMP, UTF-8 or Base64 body) with custom properties, move (DLQ recovery), purge, single-message delete, create/delete destination |
+| Operations | send text (Jolokia) or **BytesMessage** (STOMP, UTF-8 or Base64 body) with custom properties, **send history with one-click resend**, move (DLQ recovery), purge, single-message delete, create/delete destination |
 | Safety | every destructive action shows a confirmation dialog with the impact (message count / destination) |
 
 Evidence for each capability, the protocol decisions, and known degradations are
@@ -54,6 +54,17 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
 - Known limitation: JMX `browse()` reports a BytesMessage with an empty body
   (`Text` is null), so the detail drawer shows no payload for it; consumers
   still receive the full bytes.
+- **Send history**: the dialog keeps a picker of previous sends (destination,
+  type, encoding, body, properties) with a refill and a one-click *Resend*.
+  Entries go through the host `storage` KV (`plugin-data/<id>` — the sandbox
+  forbids `localStorage`), are recorded **only after a successful send**, and
+  are scoped to the current connection and destination kind. Last 20 per scope,
+  deduplicated by content; a body over 128 KB is not recorded because it could
+  not be resent faithfully.
+- Two bugs surfaced while adding it and are fixed here: custom properties were
+  always dropped (they were read from the modal *after* `close()` detached it,
+  so the list was always empty), and the body was `.trim()`ed, which silently
+  changed a bytes payload that legitimately ends in whitespace.
 
 ## Develop
 
@@ -68,9 +79,12 @@ and is skipped unless asked for):
 
 ```bash
 cd backend
-go test ./...                                 # frame codec, version resolution
-ACTIVEMQ_IT=1 go test -run Integration ./...   # + live broker (STOMP + Jolokia)
+go test ./                                 # frame codec, version resolution
+ACTIVEMQ_IT=1 go test -run Integration ./   # + live broker (STOMP + Jolokia)
 # ACTIVEMQ_HOST/PORT/STOMP_PORT/USER/PASS override 127.0.0.1:8161/61613 admin
+cd ..
+node --test                                 # UI send-history helpers (extracted
+                                            # from ui/index.html, no DOM needed)
 ```
 
 > On a 32-bit Go toolchain, set `GOARCH=amd64`: the bundled Go SDK does not
