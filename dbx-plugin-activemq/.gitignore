@@ -6,3 +6,7 @@
 # The release workflow uploads this file with the candidates; a committed copy
 # goes stale and ends up submitting the wrong pins.
 /release-candidates.json
+
+# Local go.work (go work init) — points at this machine CLI SDK paths
+/go.work
+/backend/go.work

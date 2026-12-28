@@ -92,7 +92,7 @@
       /* ---------- tables ---------- */
       table { width: 100%; border-collapse: collapse; }
       th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--color-border, #e4e4e7); }
-      th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .6; position: sticky; top: 0; background: var(--color-background, #fff); }
+      th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: color-mix(in srgb, var(--color-foreground, #18181b) 62%, transparent); position: sticky; top: 0; /* z-index is required: .muted cells (opacity<1) create stacking contexts and otherwise paint over the z-index:auto header in tree order */ z-index: 1; background: var(--color-background, #fff); }
       td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       tbody tr:hover { background: color-mix(in srgb, var(--color-foreground, #18181b) 5%, transparent); }
       tbody tr.selectable { cursor: pointer; }
@@ -106,18 +106,29 @@
       th[data-sort] { cursor: pointer; user-select: none; }
       th[data-sort]:hover { opacity: .95; background: color-mix(in srgb, var(--color-foreground, #18181b) 5%, transparent); }
       .sort-ind { font-size: 9px; margin-left: 2px; }
+      th.check, td.check { width: 26px; text-align: center; padding-left: 6px; padding-right: 6px; }
+      th.check input, td.check input { cursor: pointer; }
       .msg-panel {
         flex: none;
         position: relative;
         height: 320px;
         min-height: 140px;
         max-height: 75vh;
-        overflow: auto;
+        /* Fixed frame: only .msg-scroll scrolls, so the toolbar and the
+           sticky table header never scroll out of view or overlap rows. */
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
         border-top: 2px solid var(--color-border, #d4d4d8);
         background: color-mix(in srgb, var(--color-foreground, #18181b) 3%, var(--color-background, #fff));
         margin-top: 14px;
         padding-top: 12px;
       }
+      .msg-panel > .toolbar { flex: none; }
+      .msg-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+      /* Sticky header must match the panel's tinted background, or rows
+         bleed through the translucent header while scrolling. */
+      .msg-panel thead th { background: color-mix(in srgb, var(--color-foreground, #18181b) 3%, var(--color-background, #fff)); }
       .panel-grip {
         position: absolute;
         top: 0;
@@ -216,6 +227,7 @@
         gap: 12px;
       }
       .modal h2 { margin: 0; font-size: 15px; }
+      .modal.wide { width: min(760px, 100%); }
       .modal .impact {
         background: color-mix(in srgb, #f59e0b 16%, transparent);
         border: 1px solid #f59e0b;
@@ -229,7 +241,28 @@
       .field label { font-size: 12px; font-weight: 600; }
       /* author rule beats the UA [hidden] rule that display:flex would override */
       .field[hidden] { display: none; }
-      .hint { font-size: 11px; opacity: .7; }
+      /* Send dialog layout: form on the left, history sidebar on the right —
+         the extra width carries a real second column, not stretched fields. */
+      /* Fixed split: sidebar locked to 250px (min-width 0 so a long option
+         line can never stretch it past its basis and squeeze the form). */
+      .send-grid { display: flex; gap: 16px; align-items: stretch; }
+      .send-form { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+      .send-row { display: flex; gap: 10px; }
+      .send-row .field { flex: 0 1 200px; min-width: 0; }
+      .send-form textarea { min-height: 170px; }
+      .send-history { flex: 0 0 250px; min-width: 0; max-width: 250px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; border-left: 1px solid var(--color-border, #e4e4e7); padding-left: 14px; }
+      .send-history label { font-size: 12px; font-weight: 600; }
+      .send-history select { flex: 1 1 auto; min-height: 200px; min-width: 0; width: 100%; }
+      .send-history option { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .send-history .btn { width: 100%; }
+      .hist-list { display: flex; flex-direction: column; gap: 8px; max-height: 64vh; overflow: auto; }
+      .hist-item { display: flex; gap: 10px; align-items: center; border: 1px solid var(--color-border, #e4e4e7); border-radius: var(--radius-sm, 6px); padding: 10px 12px; }
+      .hist-item .hist-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+      .hist-item .hist-line { font-size: 13px; opacity: .8; word-break: break-all; }
+      .send-status { font-size: 12px; padding: 7px 10px; border-radius: var(--radius-sm, 6px); word-break: break-all; }
+      .send-status.ok { background: color-mix(in srgb, #22c55e 14%, transparent); color: #16a34a; }
+      .send-status.fail { background: color-mix(in srgb, #ef4444 14%, transparent); color: #dc2626; }
+      .badge.ok { background: color-mix(in srgb, #22c55e 18%, transparent); color: inherit; }
       textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
       .prop-row { display: flex; gap: 6px; }
       .prop-row input { flex: 1; min-width: 0; }
@@ -284,7 +317,10 @@
           msgType: "Message type", typeText: "Text — TextMessage", typeBytes: "Bytes — BytesMessage",
           encoding: "Body encoding", encUtf8: "UTF-8 text", encBase64: "Base64 (decoded)",
           bodyBytes: "Body (bytes)",
-          bytesHint: "BytesMessage goes out through the broker's STOMP connector (default port 61613), not Jolokia.",
+          history: "Send history", blankTemplate: "Default",
+          historyEmpty: "No history yet", resend: "Resend", refill: "Refill",
+          closePanel: "Close",
+          statusOk: "Sent", statusFailed: "Failed",
           addProp: "Add property", destKind: "Destination type", queue: "Queue", topic: "Topic",
           destName: "Destination name",
           purgeTitle: "Purge queue", delTitle: "Delete destination",
@@ -296,14 +332,18 @@
           confirmPurge: "Permanently delete ALL {n} messages in \"{name}\"? This cannot be undone.",
           confirmPurgeUnknown: "Permanently delete ALL messages in \"{name}\"? This cannot be undone.",
           confirmDelDest: "Delete destination \"{name}\" including any remaining messages? This cannot be undone.",
+          confirmDelSelected: "Delete the {n} selected destinations (including any remaining messages)? This cannot be undone.",
           confirmDelMsg: "Delete message {id} from \"{name}\"? This cannot be undone.",
           confirmMoveMsg: "Move message {id} from \"{name}\" to:",
           confirmMoveOne: "Move 1 message to \"{target}\"",
           moved: "Message moved", deleted: "Deleted", purged: "Queue purged",
+          delSelected: "Delete",
+          bulkDeleted: "Deleted {n} destinations",
+          bulkPartial: "Deleted {ok} of {n}; failed: {names}",
           created: "Created", sent: "Message sent", copied: "Copied",
           errTitle: "Error", notFound: "Destination does not exist yet",
           selector: "Selector (e.g. priority='high')", apply: "Apply",
-          connectedTo: "Connected to", autoCreate: "Sending creates the destination if absent.",
+          connectedTo: "Connected to",
           resize: "Drag to resize",
         },
         "zh-CN": {
@@ -320,7 +360,10 @@
           msgType: "消息类型", typeText: "文本 — TextMessage", typeBytes: "字节 — BytesMessage",
           encoding: "内容编码", encUtf8: "UTF-8 文本", encBase64: "Base64 解码",
           bodyBytes: "消息内容（字节）",
-          bytesHint: "BytesMessage 通过 Broker 的 STOMP 端口发送（默认 61613），不走 Jolokia。",
+          history: "发送历史", blankTemplate: "默认",
+          historyEmpty: "暂无历史", resend: "重发", refill: "回填",
+          closePanel: "关闭",
+          statusOk: "成功", statusFailed: "失败",
           addProp: "添加属性", destKind: "目的地类型", queue: "队列", topic: "主题",
           destName: "目的地名称",
           purgeTitle: "清空队列", delTitle: "删除目的地",
@@ -332,14 +375,18 @@
           confirmPurge: "确定永久清空队列 “{name}” 中的全部 {n} 条消息？此操作不可撤销。",
           confirmPurgeUnknown: "确定永久清空队列 “{name}” 中的全部消息？此操作不可撤销。",
           confirmDelDest: "确定删除目的地 “{name}”（含残留消息）？此操作不可撤销。",
+          confirmDelSelected: "确定删除选中的 {n} 个目的地（含残留消息）？此操作不可撤销。",
           confirmDelMsg: "确定从 “{name}” 删除消息 {id}？此操作不可撤销。",
           confirmMoveMsg: "将消息 {id} 从 “{name}” 移动到：",
           confirmMoveOne: "移动 1 条消息到 “{target}”",
           moved: "消息已移动", deleted: "已删除", purged: "队列已清空",
+          delSelected: "删除",
+          bulkDeleted: "已删除 {n} 个目的地",
+          bulkPartial: "已删除 {ok}/{n} 个，失败：{names}",
           created: "已创建", sent: "消息已发送", copied: "已复制",
           errTitle: "错误", notFound: "目的地尚不存在",
           selector: "过滤器（如 priority='high'）", apply: "应用",
-          connectedTo: "已连接", autoCreate: "发送时若目的地不存在会自动创建。",
+          connectedTo: "已连接",
           resize: "拖动调整高度",
         },
       };
@@ -356,6 +403,8 @@
         destinations: [],
         messages: null,
         loading: false,
+        // Bulk-delete selection: destination names checked in the list view.
+        checked: new Set(),
       };
 
       let t = STRINGS.en;
@@ -394,12 +443,15 @@
       }
 
       // ---------- modal with explicit confirmation (no window.confirm in sandbox) ----------
-      function confirmDialog({ title, impact, confirmLabel, danger, body }) {
+      // With onConfirm the dialog is sticky: OK runs the async handler in
+      // place (status shown inside the modal) and only Cancel / an outside
+      // click closes it. Without it, OK resolves and closes as before.
+      function confirmDialog({ title, impact, confirmLabel, danger, body, onMount, onConfirm, wide }) {
         return new Promise((resolve) => {
           const mask = document.createElement("div");
           mask.className = "modal-mask";
           mask.innerHTML = `
-            <div class="modal" role="dialog" aria-modal="true">
+            <div class="modal${wide ? " wide" : ""}" role="dialog" aria-modal="true">
               <h2>${esc(title)}</h2>
               ${impact ? `<div class="impact">${esc(impact)}</div>` : ""}
               ${body || ""}
@@ -413,16 +465,43 @@
           $('[data-act="cancel"]', mask).textContent = t.cancel;
           $('[data-act="ok"]', mask).textContent = confirmLabel || t.confirm;
           $('[data-act="cancel"]', mask).onclick = () => close(null);
-          $('[data-act="ok"]', mask).onclick = () => close(readForm ? readForm(mask) : true);
+          const okBtn = $('[data-act="ok"]', mask);
+          if (onConfirm) {
+            okBtn.onclick = async () => {
+              const values = readForm ? readForm(mask) : true;
+              okBtn.disabled = true;
+              try {
+                await onConfirm(values, mask);
+              } finally {
+                okBtn.disabled = false;
+              }
+            };
+          } else {
+            okBtn.onclick = () => close(readForm ? readForm(mask) : true);
+          }
           mask.addEventListener("click", (e) => { if (e.target === mask) close(null); });
           let readForm = null;
           if (body) {
             readForm = (root) => {
               const values = {};
-              root.querySelectorAll("[data-field]").forEach((el) => { values[el.dataset.field] = el.value.trim(); });
+              root.querySelectorAll("[data-field]").forEach((el) => {
+                // The body is the message payload: never trim it (a bytes
+                // payload may end in whitespace the consumer expects).
+                values[el.dataset.field] = el.dataset.field === "body" ? el.value : el.value.trim();
+              });
+              // Property rows must be read here: close() detaches the modal
+              // before the promise resolves, so reading them afterwards
+              // always yielded {} and custom properties were never sent.
+              const properties = {};
+              root.querySelectorAll(".prop-row").forEach((row) => {
+                const [k, v] = row.querySelectorAll("input");
+                if (k.value.trim()) properties[k.value.trim()] = v.value;
+              });
+              if (Object.keys(properties).length) values.properties = properties;
               return values;
             };
           }
+          if (typeof onMount === "function") onMount(mask);
         });
       }
 
@@ -442,6 +521,9 @@
       async function loadDestinations() {
         const result = await rpc("activemq/destinations", { kind: state.kind });
         state.destinations = result.items || [];
+        // Prune checks for destinations that no longer exist (deleted elsewhere).
+        const alive = new Set(state.destinations.map((d) => d.name));
+        [...state.checked].forEach((name) => { if (!alive.has(name)) state.checked.delete(name); });
       }
       async function loadMessages() {
         if (!state.selected) { state.messages = null; return; }
@@ -508,16 +590,21 @@
         return `<th class="${cls}" data-sort="${key}">${esc(label)}<span class="sort-ind">${ind}</span></th>`;
       }
 
-      function destinationRows() {
+      function visibleDestinations() {
         const keyword = state.search.toLowerCase();
-        const list = keyword
+        return keyword
           ? state.destinations.filter((d) => d.name.toLowerCase().includes(keyword))
           : state.destinations;
-        const sorted = applySort(list);
-        if (!sorted.length) return `<tr><td colspan="7" class="empty">${esc(t.noDest)}</td></tr>`;
+      }
+
+      function destinationRows() {
+        const sorted = applySort(visibleDestinations());
+        if (!sorted.length) return `<tr><td colspan="8" class="empty">${esc(t.noDest)}</td></tr>`;
         return sorted.map((d) => {
           const selected = state.selected?.name === d.name;
+          const checked = state.checked.has(d.name);
           return `<tr class="selectable ${selected ? "selected" : ""}" data-name="${esc(d.name)}">
+            <td class="check"><input type="checkbox" data-check="${esc(d.name)}" ${checked ? "checked" : ""} /></td>
             <td>${esc(d.name)}${d.dlq ? `<span class="badge">${esc(t.dlqBadge)}</span>` : ""}</td>
             <td class="num">${fmt(d.pending)}</td>
             <td class="num">${fmt(d.consumers)}</td>
@@ -537,6 +624,7 @@
       function renderDestinations() {
         const kindLabel = state.kind === "Queue" ? t.queues : t.topics;
         const hasPanel = !!(state.messages || state.selected);
+        const canStore = !!window.dbxPlugin.capabilities?.storage;
         main.classList.toggle("split", hasPanel);
         main.innerHTML = `
           <div class="header"><h1>${esc(kindLabel)}</h1><span class="muted">${state.destinations.length} ${esc(t.allQueues)}</span>
@@ -545,11 +633,14 @@
           <div class="toolbar">
             <input id="search" placeholder="${esc(t.search)}" value="${esc(state.search)}" style="min-width:220px" />
             <div class="grow"></div>
+            <button class="btn danger" id="bulk-delete" disabled>${esc(t.delSelected)}</button>
+            ${canStore ? `<button class="btn" id="global-history">${esc(t.history)}</button>` : ""}
             <button class="btn primary" id="new-dest">${esc(t.newDest)}</button>
           </div>
           <div class="dest-list">
             <table>
               <thead><tr>
+                <th class="check"><input type="checkbox" id="check-all" title="${esc(t.delSelected)}" /></th>
                 ${sortTh("name", t.name)}${sortTh("pending", t.pending, "num")}${sortTh("consumers", t.consumers, "num")}
                 ${sortTh("enqueued", t.enqueued, "num")}${sortTh("dequeued", t.dequeued, "num")}
                 ${sortTh("memoryPercent", t.mem, "num")}<th>${esc(t.actions)}</th>
@@ -589,13 +680,16 @@
             <input id="selector" placeholder="${esc(t.selector)}" value="${esc(state.selector)}" style="min-width:200px" />
             <button class="btn" id="apply-selector">${esc(t.apply)}</button>
             <button class="btn" id="browse-refresh">${esc(t.refresh)}</button>
+            <button class="btn" id="panel-close">${esc(t.closePanel)}</button>
             <button class="btn primary" id="send-msg">${esc(t.send)}</button>
           </div>
           ${notFound ? `<div class="empty">${esc(t.notFound)}</div>` : `
+          <div class="msg-scroll">
           <table>
             <thead><tr><th>ID</th><th>${esc(t.uptime)}</th><th>Correlation</th><th class="num">Pri</th><th>${esc(t.actions)}</th></tr></thead>
             <tbody id="msg-rows">${rows || `<tr><td colspan="5" class="empty">${esc(t.empty)}</td></tr>`}</tbody>
-          </table>`}</div>`;
+          </table>
+          </div>`}</div>`;
       }
 
       function initPanel(panel) {
@@ -604,7 +698,11 @@
           if (Number.isFinite(saved) && saved >= 140) panel.style.height = `${saved}px`;
         } catch { /* opaque origin: storage unavailable */ }
         const save = () => {
-          try { localStorage.setItem("activemq.panelHeight", String(panel.offsetHeight)); } catch { /* ignore */ }
+          // A mid-drag measurement below the 140px minimum must never become
+          // the restored height.
+          const h = panel.offsetHeight;
+          if (!Number.isFinite(h) || h < 140) return;
+          try { localStorage.setItem("activemq.panelHeight", String(h)); } catch { /* ignore */ }
         };
         if ("ResizeObserver" in window) new ResizeObserver(save).observe(panel);
         const grip = $(".panel-grip", panel);
@@ -638,6 +736,16 @@
           bindRowEvents();
         };
         $("#new-dest").onclick = () => createDestinationDialog();
+        $("#bulk-delete").onclick = () => bulkDeleteDialog().catch(showError);
+        $("#check-all").onchange = (e) => {
+          const visible = visibleDestinations().map((d) => d.name);
+          if (e.target.checked) visible.forEach((name) => state.checked.add(name));
+          else visible.forEach((name) => state.checked.delete(name));
+          $("#rows").innerHTML = destinationRows();
+          bindRowEvents();
+        };
+        const globalHistoryBtn = $("#global-history");
+        if (globalHistoryBtn) globalHistoryBtn.onclick = () => globalHistoryDialog().catch(showError);
         document.querySelectorAll("th[data-sort]").forEach((th) => {
           th.onclick = () => {
             const key = th.dataset.sort;
@@ -654,20 +762,50 @@
         bindRowEvents();
       }
 
+      function syncBulkUi() {
+        const button = $("#bulk-delete");
+        if (button) button.disabled = state.checked.size === 0;
+        const all = $("#check-all");
+        if (all) {
+          const visible = visibleDestinations().map((d) => d.name);
+          const checkedVisible = visible.filter((name) => state.checked.has(name)).length;
+          all.checked = visible.length > 0 && checkedVisible === visible.length;
+          all.indeterminate = checkedVisible > 0 && checkedVisible < visible.length;
+        }
+      }
+
       function bindRowEvents() {
         document.querySelectorAll("#rows tr.selectable").forEach((row) => {
           const name = row.dataset.name;
           const dest = state.destinations.find((d) => d.name === name);
+          const check = row.querySelector("[data-check]");
+          if (check) {
+            check.onclick = (e) => {
+              e.stopPropagation();
+              if (check.checked) state.checked.add(name);
+              else state.checked.delete(name);
+              syncBulkUi();
+            };
+          }
           row.querySelector('[data-act="open"]').onclick = (e) => { e.stopPropagation(); openDestination(dest); };
           row.querySelector('[data-act="send"]').onclick = (e) => { e.stopPropagation(); sendDialog(dest); };
           row.querySelector('[data-act="purge"]').onclick = (e) => { e.stopPropagation(); purgeDialog(dest); };
           row.querySelector('[data-act="delete"]').onclick = (e) => { e.stopPropagation(); deleteDestinationDialog(dest); };
           row.onclick = () => openDestination(dest);
         });
+        syncBulkUi();
       }
 
       function bindMessageEvents() {
         $("#browse-refresh").onclick = withLoading(loadMessages, renderDestinations);
+        $("#panel-close").onclick = () => {
+          // Closing just drops the selection; clicking a queue row again
+          // (openDestination) reopens the panel with a fresh browse.
+          state.selected = null;
+          state.messages = null;
+          state.selector = "";
+          renderDestinations();
+        };
         $("#apply-selector").onclick = withLoading(async () => { state.selector = $("#selector").value.trim(); await loadMessages(); }, renderDestinations);
         $("#send-msg").onclick = () => sendDialog(state.selected);
         document.querySelectorAll("#msg-rows tr.selectable").forEach((row) => {
@@ -679,6 +817,84 @@
         });
       }
 
+      // ==== SendHistory BEGIN (pure; extracted by tests/ui-history.test.js) ====
+      const SendHistory = (() => {
+        const MAX_ENTRIES = 20;
+        const MAX_BODY = 128 * 1024;
+        const key = (entry) => JSON.stringify([
+          entry.destination, entry.kind, entry.type, entry.encoding, entry.body, entry.properties || {},
+        ]);
+        // Newest first, deduplicated, bounded. A body too large to resend
+        // faithfully is dropped instead of stored truncated.
+        function push(list, entry) {
+          const base = Array.isArray(list) ? list : [];
+          if (!entry || typeof entry.body !== "string" || entry.body.length > MAX_BODY) return base;
+          return [entry, ...base.filter((item) => key(item) !== key(entry))].slice(0, MAX_ENTRIES);
+        }
+        function stamp(at) {
+          const d = at ? new Date(at) : null;
+          if (!d || Number.isNaN(d.getTime())) return "--:--";
+          const p = (n) => String(n).padStart(2, "0");
+          return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+        }
+        // Status is deliberately NOT part of key: retrying the same payload
+        // must turn a failed entry into a successful one instead of stacking
+        // a duplicate next to it.
+        // destination=false drops the destination segment — the send dialog's
+        // sidebar is always scoped to one destination, repeating it is noise.
+        function preview(entry, limit = 80, showDestination = true) {
+          const body = String(entry.body ?? "").replace(/\s+/g, " ").trim();
+          const text = body.length > limit ? `${body.slice(0, limit)}…` : body;
+          const type = entry.type === "bytes" ? "bytes" : "text";
+          const mark = entry.status === "failed" ? "✗" : "✓";
+          const where = showDestination ? `${entry.destination} · ` : "";
+          return `${mark} ${stamp(entry.at)} · ${where}${type} · ${text}`.trimEnd();
+        }
+        // Compact sidebar variant: status + time + a short body slice only —
+        // the fixed-width history column must never be blown out by a long
+        // payload (no destination, no type; the form shows both after refill).
+        function compact(entry, limit = 18) {
+          const body = String(entry.body ?? "").replace(/\s+/g, " ").trim();
+          const text = body.length > limit ? `${body.slice(0, limit)}…` : body;
+          const mark = entry.status === "failed" ? "✗" : "✓";
+          return `${mark} ${stamp(entry.at)} · ${text}`.trimEnd();
+        }
+        // Dialog scope: this connection + kind + destination. Global list:
+        // connection only (kind/destination shown in the preview).
+        function scope(list, { connectionId, kind, destination } = {}) {
+          const base = Array.isArray(list) ? list : [];
+          return base.filter((entry) => entry &&
+            (!connectionId || !entry.connectionId || entry.connectionId === connectionId) &&
+            (!kind || entry.kind === kind) &&
+            (!destination || entry.destination === destination));
+        }
+        return { MAX_ENTRIES, MAX_BODY, key, push, stamp, preview, compact, scope };
+      })();
+      // ==== SendHistory END ====
+
+      // Persistent KV from the host (plugin-data/<id>); localStorage throws in
+      // the sandbox, so history lives here and survives browser/hosts.
+      async function loadSendHistory() {
+        if (!window.dbxPlugin.capabilities?.storage) return [];
+        try {
+          const stored = await window.dbxPlugin.storage.get("sendHistory");
+          return Array.isArray(stored) ? stored : [];
+        } catch (error) {
+          console.error(error);
+          return [];
+        }
+      }
+
+      async function rememberSend(entry) {
+        if (!window.dbxPlugin.capabilities?.storage) return;
+        try {
+          const all = await loadSendHistory();
+          await window.dbxPlugin.storage.set("sendHistory", SendHistory.push(all, entry));
+        } catch (error) {
+          console.error(error);
+        }
+      }
+
       // ---------- dialogs ----------
       async function openDestination(dest) {
         state.selected = dest;
@@ -688,74 +904,290 @@
         } catch (error) { showError(error); }
       }
 
-      function sendDialog(dest) {
-        const body = { destination: dest?.name || state.selected?.name || "" };
-        confirmDialog({
+      async function sendDialog(dest, preset) {
+        // preset: an entry picked from the global history list — refill the
+        // form with it (its kind wins over the current view's kind).
+        const body = { destination: preset?.destination || dest?.name || state.selected?.name || "" };
+        const kind = preset?.kind || state.kind;
+        // Scoped to this connection, destination kind and destination, so a
+        // topic entry can never be resent as a queue and the default refill
+        // can never retarget the send to a different destination.
+        const canStore = !!window.dbxPlugin.capabilities?.storage;
+        const all = canStore ? await loadSendHistory() : [];
+        const entries = SendHistory.scope(all, {
+          connectionId: state.connectionId,
+          kind,
+          destination: body.destination || undefined,
+        });
+        const autoEntry = preset || entries[0] || null;
+        const historyField = canStore ? `
+              <div class="send-history" id="history-field"><label>${esc(t.history)}</label>
+                <select id="send-history" size="8">
+                  <option value="">${esc(t.blankTemplate)}</option>${entries.map((entry, index) => `<option value="${index}">${esc(SendHistory.compact(entry))}</option>`).join("")}
+                </select>
+                <button class="btn small" id="history-resend" type="button" disabled>${esc(t.resend)}</button>
+              </div>` : "";
+        // Sticky send: OK runs the send inside the dialog and leaves it open
+        // (status shown above the form); only Cancel / outside click closes.
+        await confirmDialog({
           title: t.sendTitle + " " + (body.destination || ""),
-          impact: t.autoCreate,
           confirmLabel: t.send,
-          body: `
-            <div class="field"><label>${esc(t.destName)}</label>
-              <input data-field="destination" value="${esc(body.destination)}" /></div>
-            <div class="field"><label>${esc(t.msgType)}</label>
-              <select data-field="type" id="msg-type">
-                <option value="text">${esc(t.typeText)}</option>
-                <option value="bytes">${esc(t.typeBytes)}</option>
-              </select></div>
-            <div class="field" id="encoding-field" hidden><label>${esc(t.encoding)}</label>
-              <select data-field="encoding" id="msg-encoding">
-                <option value="utf8">${esc(t.encUtf8)}</option>
-                <option value="base64">${esc(t.encBase64)}</option>
-              </select>
-              <div class="hint">${esc(t.bytesHint)}</div></div>
-            <div class="field"><label id="body-label">${esc(t.body)}</label>
-              <textarea data-field="body">{}</textarea></div>
-            <div class="field"><label>${esc(t.properties)}</label>
-              <div id="prop-rows"></div>
-              <button class="btn small" id="add-prop" type="button">${esc(t.addProp)}</button></div>`,
-        }).then(async (values) => {
-          if (!values) return;
-          const properties = {};
-          document.querySelectorAll("#prop-rows .prop-row").forEach((row) => {
-            const [k, v] = row.querySelectorAll("input");
-            if (k.value.trim()) properties[k.value.trim()] = v.value;
-          });
-          // Re-open is not needed: values were read from the modal before it closed.
-          try {
-            await rpc("activemq/send", {
+          wide: true,
+          body: `<div id="send-status" class="send-status" hidden></div>
+            <div class="send-grid">
+              <div class="send-form">
+                <div class="field"><label>${esc(t.destName)}</label>
+                  <input data-field="destination" value="${esc(body.destination)}" /></div>
+                <div class="send-row">
+                  <div class="field"><label>${esc(t.msgType)}</label>
+                    <select data-field="type" id="msg-type">
+                      <option value="text">${esc(t.typeText)}</option>
+                      <option value="bytes">${esc(t.typeBytes)}</option>
+                    </select></div>
+                  <div class="field" id="encoding-field" hidden><label>${esc(t.encoding)}</label>
+                    <select data-field="encoding" id="msg-encoding">
+                      <option value="utf8">${esc(t.encUtf8)}</option>
+                      <option value="base64">${esc(t.encBase64)}</option>
+                    </select></div>
+                </div>
+                <div class="field"><label id="body-label">${esc(t.body)}</label>
+                  <textarea data-field="body">{}</textarea></div>
+                <div class="field"><label>${esc(t.properties)}</label>
+                  <div id="prop-rows"></div>
+                  <button class="btn small" id="add-prop" type="button">${esc(t.addProp)}</button></div>
+              </div>
+              ${historyField}
+            </div>`,
+          onMount: (mask) => mountSendForm(mask, entries, autoEntry),
+          onConfirm: async (values, mask) => {
+            const status = $("#send-status", mask);
+            const properties = values.properties || {};
+            const entry = {
+              at: new Date().toISOString(),
+              connectionId: state.connectionId || null,
+              kind,
               destination: values.destination,
-              kind: state.kind,
               type: values.type || "text",
-              encoding: values.encoding,
+              encoding: values.encoding || "utf8",
               body: values.body,
               properties,
-            });
+            };
+            let error = null;
+            try {
+              await rpc("activemq/send", {
+                destination: values.destination,
+                kind,
+                type: values.type || "text",
+                encoding: values.encoding,
+                body: values.body,
+                properties,
+              });
+            } catch (e) { error = e; }
+            // Both outcomes are recorded: a failed send keeps the payload so
+            // the user can fix and retry without retyping. The dedupe key
+            // ignores status, so retrying the same payload flips this entry
+            // from failed to ok instead of duplicating it.
+            entry.status = error ? "failed" : "ok";
+            await rememberSend(entry);
+            const message = error ? (error?.message || String(error)) : t.sent;
+            if (status) {
+              status.hidden = false;
+              status.className = `send-status ${error ? "fail" : "ok"}`;
+              status.textContent = `${error ? "✗ " : "✓ "}${message}`;
+            }
+            if (error) return;
             toast(t.sent);
+            // The send just became the newest entry — refresh the picker in
+            // place (same array instance the picker closure reads).
+            const fresh = SendHistory.scope(await loadSendHistory(), {
+              connectionId: state.connectionId,
+              kind,
+              destination: values.destination || undefined,
+            });
+            entries.splice(0, entries.length, ...fresh);
+            const select = $("#send-history", mask);
+            if (select) {
+              select.innerHTML = `<option value="">${esc(entries.length ? t.blankTemplate : t.historyEmpty)}</option>` +
+                entries.map((e, index) => `<option value="${index}">${esc(SendHistory.compact(e))}</option>`).join("");
+              if (entries.length) select.value = "0";
+              const resend = $("#history-resend", mask);
+              if (resend) resend.disabled = !entries.length;
+            }
             if (state.selected?.name === values.destination) await withLoading(loadMessages, renderDestinations)();
             else await withLoading(loadDestinations, renderDestinations)();
-          } catch (error) { showError(error); }
+          },
         });
-        // wire "add property" after the modal is in the DOM
-        requestAnimationFrame(() => {
-          const addBtn = $("#add-prop");
-          if (addBtn) addBtn.onclick = () => addPropRow();
-          const type = $("#msg-type");
-          if (type) type.onchange = () => {
-            const bytes = type.value === "bytes";
-            $("#encoding-field").hidden = !bytes;
-            const label = $("#body-label");
-            if (label) label.textContent = bytes ? t.bodyBytes : t.body;
+      }
+
+      // Wires the open send form: type/encoding toggle, property rows, the
+      // history picker (select = refill for editing, resend = send as stored)
+      // and the default refill — the newest entry for this destination is
+      // already in the form, so a repeat send is open + Send.
+      function mountSendForm(mask, entries, autoEntry) {
+        const syncType = () => {
+          const type = $("#msg-type", mask);
+          const bytes = type?.value === "bytes";
+          $("#encoding-field", mask).hidden = !bytes;
+          const label = $("#body-label", mask);
+          if (label) label.textContent = bytes ? t.bodyBytes : t.body;
+        };
+        const type = $("#msg-type", mask);
+        if (type) type.onchange = syncType;
+        const addBtn = $("#add-prop", mask);
+        if (addBtn) addBtn.onclick = () => addPropRow(mask);
+        const select = $("#send-history", mask);
+        if (!select) return;
+        const apply = (entry) => {
+          $("[data-field=destination]", mask).value = entry.destination || "";
+          $("[data-field=body]", mask).value = typeof entry.body === "string" ? entry.body : "";
+          if (type) type.value = entry.type === "bytes" ? "bytes" : "text";
+          const encoding = $("#msg-encoding", mask);
+          if (encoding) encoding.value = entry.encoding === "base64" ? "base64" : "utf8";
+          const rows = $("#prop-rows", mask);
+          rows.innerHTML = "";
+          Object.entries(entry.properties || {}).forEach(([key, value]) => {
+            addPropRow(mask);
+            const inputs = rows.lastElementChild ? rows.lastElementChild.querySelectorAll("input") : [];
+            if (inputs.length === 2) { inputs[0].value = key; inputs[1].value = String(value); }
+          });
+          syncType();
+        };
+        const selected = () => (select.value === "" ? null : entries[Number(select.value)]);
+        const resend = $("#history-resend", mask);
+        // The first option (value="") is the blank template: picking it
+        // resets the form to defaults — body {}, no properties, text/utf8 —
+        // instead of refilling a history entry. Destination is left alone.
+        const blankTemplate = () => {
+          $("[data-field=body]", mask).value = "{}";
+          if (type) type.value = "text";
+          const encoding = $("#msg-encoding", mask);
+          if (encoding) encoding.value = "utf8";
+          $("#prop-rows", mask).innerHTML = "";
+          syncType();
+        };
+        select.onchange = () => {
+          const entry = selected();
+          if (entry) apply(entry);
+          else blankTemplate();
+          if (resend) resend.disabled = !entry;
+        };
+        if (resend) resend.onclick = () => {
+          const entry = selected();
+          if (!entry) return;
+          apply(entry);
+          $('[data-act="ok"]', mask).click();
+        };
+        if (autoEntry) {
+          apply(autoEntry);
+          // Entries were re-loaded inside sendDialog, so match by content key,
+          // not object identity (a preset from the global list is a different
+          // instance of the same stored entry).
+          const index = entries.findIndex((entry) => SendHistory.key(entry) === SendHistory.key(autoEntry));
+          select.value = index >= 0 ? String(index) : "";
+          // Resend re-reads the selection; keep it pointing at the entry
+          // that is actually in the form.
+          if (resend) resend.disabled = index < 0;
+        }
+      }
+
+      // Global send-history browser: every recorded send on this connection,
+      // newest first, regardless of destination — resend straight from here
+      // without hunting for the queue first. Sticky like the send dialog:
+      // a resend updates the row in place and only closes on Cancel/outside.
+      async function globalHistoryDialog() {
+        const canStore = !!window.dbxPlugin.capabilities?.storage;
+        const all = canStore ? await loadSendHistory() : [];
+        const entries = SendHistory.scope(all, { connectionId: state.connectionId });
+        const kindBadge = (entry) => entry.kind === "Topic"
+          ? `<span class="badge gray">${esc(t.topic)}</span>`
+          : `<span class="badge gray">${esc(t.queue)}</span>`;
+        const statusBadge = (entry) => entry.status === "failed"
+          ? `<span class="badge">${esc(t.statusFailed)}</span>`
+          : `<span class="badge ok">${esc(t.statusOk)}</span>`;
+        const rows = entries.map((entry, index) => `
+          <div class="hist-item" data-index="${index}">
+            <div class="hist-text">
+              <div>${kindBadge(entry)} ${statusBadge(entry)} <strong>${esc(entry.destination)}</strong> <span class="muted">${esc(SendHistory.stamp(entry.at))}</span></div>
+              <div class="hist-line">${esc(SendHistory.preview(entry).split(" · ").slice(2).join(" · "))}</div>
+            </div>
+            <button class="btn small" data-act="refill" data-index="${index}">${esc(t.refill)}</button>
+            <button class="btn small primary" data-act="resend" data-index="${index}">${esc(t.resend)}</button>
+          </div>`).join("");
+        const mask = document.createElement("div");
+        mask.className = "modal-mask";
+        mask.innerHTML = `
+          <div class="modal wide" role="dialog" aria-modal="true">
+            <h2>${esc(t.history)}</h2>
+            <div class="hist-list">${rows || `<div class="empty">${esc(t.historyEmpty)}</div>`}</div>
+            <div class="actions"><button class="btn" data-act="close">${esc(t.cancel)}</button></div>
+          </div>`;
+        overlay.appendChild(mask);
+        const close = () => mask.remove();
+        $('[data-act="close"]', mask).onclick = close;
+        mask.addEventListener("click", (e) => { if (e.target === mask) close(); });
+        const entryAt = (el) => entries[Number(el.dataset.index)];
+        // Resend sends the stored payload as-is; the outcome (ok/failed) is
+        // recorded and shown on the row — the dialog stays open so several
+        // entries can be resent in one visit.
+        mask.querySelectorAll('[data-act="resend"]').forEach((button) => {
+          button.onclick = async () => {
+            const entry = entryAt(button);
+            if (!entry) return;
+            button.disabled = true;
+            let error = null;
+            try {
+              await rpc("activemq/send", {
+                destination: entry.destination,
+                kind: entry.kind,
+                type: entry.type || "text",
+                encoding: entry.encoding,
+                body: entry.body,
+                properties: entry.properties || {},
+              });
+            } catch (e) { error = e; }
+            const saved = { ...entry, at: new Date().toISOString(), status: error ? "failed" : "ok" };
+            await rememberSend(saved);
+            // Update just this row: status badge, stamp, and keep the button
+            // usable for a retry (a failed entry especially).
+            const item = button.closest(".hist-item");
+            const badge = item.querySelector(".badge:not(.gray)");
+            if (badge) {
+              badge.textContent = error ? t.statusFailed : t.statusOk;
+              badge.className = error ? "badge" : "badge ok";
+            }
+            const stampNode = item.querySelector(".muted");
+            if (stampNode) stampNode.textContent = SendHistory.stamp(saved.at);
+            button.disabled = false;
+            if (error) {
+              const line = item.querySelector(".hist-line");
+              if (line) line.textContent = `✗ ${error?.message || String(error)}`;
+              toast(error?.message || String(error), true);
+            } else {
+              toast(t.sent);
+              if (state.selected?.name === entry.destination && state.kind === entry.kind) await withLoading(loadMessages, renderDestinations)();
+              else await withLoading(loadDestinations, renderDestinations)();
+            }
+          };
+        });
+        // Refill opens the send dialog for that destination with the entry
+        // already in the form, for editing before sending.
+        mask.querySelectorAll('[data-act="refill"]').forEach((button) => {
+          button.onclick = () => {
+            const entry = entryAt(button);
+            if (!entry) return;
+            close();
+            sendDialog({ name: entry.destination }, entry).catch(showError);
           };
         });
       }
 
-      function addPropRow() {
+      function addPropRow(root = document) {
         const row = document.createElement("div");
         row.className = "prop-row";
         row.innerHTML = `<input placeholder="key" /><input placeholder="value" />
           <button class="btn small" type="button">✕</button>`;
         row.querySelector("button").onclick = () => row.remove();
-        $("#prop-rows").appendChild(row);
+        $("#prop-rows", root).appendChild(row);
       }
 
       async function purgeDialog(dest) {
@@ -782,10 +1214,36 @@
         if (!ok) return;
         try {
           await rpc("activemq/deleteDestination", { destination: dest.name, kind: state.kind });
+          state.checked.delete(dest.name);
           toast(t.deleted);
           if (state.selected?.name === dest.name) { state.selected = null; state.messages = null; }
           await withLoading(loadDestinations, renderDestinations)();
         } catch (error) { showError(error); }
+      }
+
+      // Bulk delete: one confirm for the whole selection, then delete each
+      // destination in sequence. A partial failure keeps going and reports
+      // which names failed — one bad destination must not abort the rest.
+      async function bulkDeleteDialog() {
+        const names = [...state.checked];
+        if (!names.length) return;
+        const preview = names.slice(0, 8).join(", ") + (names.length > 8 ? ` …(+${names.length - 8})` : "");
+        const impact = t.confirmDelSelected.replace("{n}", names.length) + `\n${preview}`;
+        const ok = await confirmDialog({ title: t.delTitle, impact, confirmLabel: t.del, danger: true });
+        if (!ok) return;
+        const failed = [];
+        for (const name of names) {
+          try {
+            await rpc("activemq/deleteDestination", { destination: name, kind: state.kind });
+            state.checked.delete(name);
+            if (state.selected?.name === name) { state.selected = null; state.messages = null; }
+          } catch (error) {
+            failed.push(`${name}: ${error?.message || error}`);
+          }
+        }
+        if (failed.length) toast(t.bulkPartial.replace("{ok}", names.length - failed.length).replace("{n}", names.length).replace("{names}", failed.join("; ")), true);
+        else toast(t.bulkDeleted.replace("{n}", names.length));
+        await withLoading(loadDestinations, renderDestinations)();
       }
 
       async function deleteMessageDialog(message) {
@@ -920,6 +1378,7 @@
           state.selected = null;
           state.messages = null;
           state.search = "";
+          state.checked.clear();
           await withLoading(loadDestinations, renderDestinations)();
         } else {
           await withLoading(loadOverview, renderOverview)();
@@ -951,6 +1410,7 @@
           state.connectionId = next;
           state.selected = null;
           state.messages = null;
+          state.checked.clear();
           init().catch(showError);
         }
       });

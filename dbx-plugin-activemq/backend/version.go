@@ -10,10 +10,9 @@ import (
 // fallbackVersion is only used when no matching manifest.json can be located
 // next to the executable (unusual layouts, `go run`, tests). Normal startup
 // always resolves the on-disk manifest, so this is a last resort — keep it in
-// sync with manifest.json only for that case.
-// last-resort value only; the on-disk manifest normally wins. The repo test
+// sync with manifest.json only for that case. The repo test
 // TestFallbackMatchesRepoManifest keeps this in sync with manifest.json.
-const fallbackVersion = "0.1.3"
+const fallbackVersion = "0.1.4"
 
 // resolveVersion reports the plugin version the host expects for this binary.
 //
