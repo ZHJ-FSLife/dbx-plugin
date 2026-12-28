@@ -241,17 +241,17 @@
       .field[hidden] { display: none; }
       /* Send dialog layout: form on the left, history sidebar on the right —
          the extra width carries a real second column, not stretched fields. */
-      /* Send dialog layout: fixed split — the sidebar is a constant 250px
-         and the form takes the rest (flex-basis 0, so content can never
-         stretch or shrink the ratio). */
+      /* Fixed split: sidebar locked to 250px (min-width 0 so a long option
+         line can never stretch it past its basis and squeeze the form). */
       .send-grid { display: flex; gap: 16px; align-items: stretch; }
       .send-form { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
       .send-row { display: flex; gap: 10px; }
       .send-row .field { flex: 0 1 200px; min-width: 0; }
       .send-form textarea { min-height: 170px; }
-      .send-history { flex: 0 0 250px; display: flex; flex-direction: column; gap: 6px; border-left: 1px solid var(--color-border, #e4e4e7); padding-left: 14px; }
+      .send-history { flex: 0 0 250px; min-width: 0; max-width: 250px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; border-left: 1px solid var(--color-border, #e4e4e7); padding-left: 14px; }
       .send-history label { font-size: 12px; font-weight: 600; }
-      .send-history select { flex: 1 1 auto; min-height: 200px; }
+      .send-history select { flex: 1 1 auto; min-height: 200px; min-width: 0; width: 100%; }
+      .send-history option { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .send-history .btn { width: 100%; }
       .hist-list { display: flex; flex-direction: column; gap: 8px; max-height: 64vh; overflow: auto; }
       .hist-item { display: flex; gap: 10px; align-items: center; border: 1px solid var(--color-border, #e4e4e7); border-radius: var(--radius-sm, 6px); padding: 10px 12px; }
@@ -798,6 +798,15 @@
           const where = showDestination ? `${entry.destination} · ` : "";
           return `${mark} ${stamp(entry.at)} · ${where}${type} · ${text}`.trimEnd();
         }
+        // Compact sidebar variant: status + time + a short body slice only —
+        // the fixed-width history column must never be blown out by a long
+        // payload (no destination, no type; the form shows both after refill).
+        function compact(entry, limit = 18) {
+          const body = String(entry.body ?? "").replace(/\s+/g, " ").trim();
+          const text = body.length > limit ? `${body.slice(0, limit)}…` : body;
+          const mark = entry.status === "failed" ? "✗" : "✓";
+          return `${mark} ${stamp(entry.at)} · ${text}`.trimEnd();
+        }
         // Dialog scope: this connection + kind + destination. Global list:
         // connection only (kind/destination shown in the preview).
         function scope(list, { connectionId, kind, destination } = {}) {
@@ -807,7 +816,7 @@
             (!kind || entry.kind === kind) &&
             (!destination || entry.destination === destination));
         }
-        return { MAX_ENTRIES, MAX_BODY, key, push, stamp, preview, scope };
+        return { MAX_ENTRIES, MAX_BODY, key, push, stamp, preview, compact, scope };
       })();
       // ==== SendHistory END ====
 
@@ -862,7 +871,7 @@
         const historyField = canStore ? `
               <div class="send-history" id="history-field"><label>${esc(t.history)}</label>
                 <select id="send-history" size="8">
-                  <option value="">${esc(t.blankTemplate)}</option>${entries.map((entry, index) => `<option value="${index}">${esc(SendHistory.preview(entry, 80, false))}</option>`).join("")}
+                  <option value="">${esc(t.blankTemplate)}</option>${entries.map((entry, index) => `<option value="${index}">${esc(SendHistory.compact(entry))}</option>`).join("")}
                 </select>
                 <button class="btn small" id="history-resend" type="button" disabled>${esc(t.resend)}</button>
               </div>` : "";
@@ -947,7 +956,7 @@
             const select = $("#send-history", mask);
             if (select) {
               select.innerHTML = `<option value="">${esc(entries.length ? t.blankTemplate : t.historyEmpty)}</option>` +
-                entries.map((e, index) => `<option value="${index}">${esc(SendHistory.preview(e, 80, false))}</option>`).join("");
+                entries.map((e, index) => `<option value="${index}">${esc(SendHistory.compact(e))}</option>`).join("");
               if (entries.length) select.value = "0";
               const resend = $("#history-resend", mask);
               if (resend) resend.disabled = !entries.length;

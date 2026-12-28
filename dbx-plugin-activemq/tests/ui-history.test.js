@@ -95,6 +95,11 @@ test("preview renders a status mark, date-time, destination, type and a bounded 
   const noDest = SendHistory.preview(entry(), 80, false);
   assert.ok(!noDest.includes("orders"), "destination must be droppable for the sidebar preview");
   assert.ok(noDest.includes("hello"), "body lost when the destination is dropped");
+  const compact = SendHistory.compact(entry({ body: "y".repeat(100) }));
+  assert.ok(compact.length < 40, `compact preview must stay short, got ${compact.length}`);
+  assert.ok(compact.endsWith("…"), "long body must be ellipsised in the sidebar");
+  assert.ok(!compact.includes("orders"), "compact preview must not repeat the destination");
+  assert.ok(SendHistory.compact(entry({ status: "failed" })).startsWith("✗ "), "compact must carry the status mark");
 
   const long = SendHistory.preview(entry({ body: "y".repeat(100) }), 10);
   assert.ok(long.endsWith("…"));
