@@ -76,7 +76,7 @@ dbx-plugin package .                   # windows-x64（本机打包）
 
 ### 商店状态
 
-- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：在架 **0.1.3**（候选 PR [#780](https://github.com/t8y2/dbx-store/pull/780) 已合并）；**0.1.4 候选 PR [#789](https://github.com/t8y2/dbx-store/pull/789) 审核中**（手提，发版前查过无撞车；发送历史 + 批量删除 + 消息倒序版）
+- 插件 `com.zhjfs.activemq`（publisher: zhjfs）：在架 **0.1.3**（候选 PR [#780](https://github.com/t8y2/dbx-store/pull/780) 已合并）；0.1.4 候选 [#789](https://github.com/t8y2/dbx-store/pull/789) 已关闭（跳版，被 0.1.5 取代）；**0.1.5 候选 PR [#791](https://github.com/t8y2/dbx-store/pull/791) 审核中**（手提，发版前查过无撞车；BytesMessage 浏览展示版）
 - 插件 `com.zhjfs.apiload`（publisher: zhjfs）：在架 **v0.1.2**（候选 PR [#719](https://github.com/t8y2/dbx-store/pull/719) 已合并；v0.1.1 的 #713 发版前发现 bug 已关闭、由 0.1.2 取代；串元数据的自动 PR #714 已关闭）
 
 ## 新增插件

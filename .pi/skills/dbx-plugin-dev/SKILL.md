@@ -108,9 +108,9 @@ dbx-plugin package .
 
 **手提候选 PR（首次/未启用 autoUpdate）**：标题/正文必须照商店官方模板 `t8y2/dbx-store` `.github/PULL_REQUEST_TEMPLATE.md` 的 8 段结构（Plugin submission / Source repository and tag / Capabilities / Permissions / Native sidecar behavior / License / Homepage / Confirmation）+ Verification 证据段（CI run、validate 结果、hash 交叉核对）；不要自造 Summary/Notes（v0.1.1 教训），分支复用到新版本时标题/正文必须同步重写（v0.1.2 教训）。首次上架另查：仓库根 `LICENSE` 与声明一致、`plugin-sources.json` 只在末尾追加不重排。详见 packaging-publish.md「PR 标题与正文」。
 
-更新版本：递增 `version` → 新 Tag/Release → 手提候选 PR → 审核合并。**旧 Release 资产不可覆盖**。
+更新版本：递增 `version` → 新 Tag/Release → 手提候选 PR → 审核合并。**旧 Release 资产不可覆盖**。跳版时先关掉被取代的旧候选 PR（close + 注明 superseded by 新 tag），别让商店同时挂着两个 open 候选。
 
-**发版前必查：Go sidecar 自报的 `plugin/initialize` version 必须等于 `manifest.version`**——CLI 构建不注入版本（`go build` 只有 `-trimpath`，无 `-ldflags -X`），硬编码 `Version:` 的插件每次只 bump manifest 就会全平台被宿主拒载（v0.1.1 事故）。本仓库已改为启动时读包内 manifest.json（`backend/version.go`），`cd dbx-plugin-activemq/backend && go test ./...` 守护。
+**发版前必查：Go sidecar 自报的 `plugin/initialize` version 必须等于 `manifest.version`**——CLI 构建不注入版本（`go build` 只有 `-trimpath`，无 `-ldflags -X`），硬编码 `Version:` 的插件每次只 bump manifest 就会全平台被宿主拒载（v0.1.1 事故）。本仓库已改为启动时读包内 manifest.json（`backend/version.go`），`cd dbx-plugin-activemq/backend && go test ./...` 守护；bump manifest 时**同步改 `fallbackVersion` 常量**（`TestFallbackMatchesRepoManifest` 会红），push 前先跑一次。
 
 **本仓库是 monorepo（一仓多插件、子目录划分），发布必须额外注意**：
 - workflow 放**仓库根** `.github/workflows/`（子目录 `.github/` 不触发），并传 `working-directory: <子目录>`

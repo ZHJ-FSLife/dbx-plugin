@@ -14,7 +14,7 @@ byte-message operation.
 |------|----------|
 | Overview | uptime, memory/store usage bars, queue/topic/connection/consumer counts, health |
 | Destinations | queue & topic lists with pending / consumers / enqueued / dequeued / memory %, search, DLQ badge |
-| Messages | browse (read-only, **newest first**) with JMS selector filter, closable bottom panel, detail drawer (body / JMS headers / properties), copy body |
+| Messages | browse (read-only, **newest first**) with JMS selector filter, closable bottom panel, detail drawer (body / JMS headers / properties), copy body — **BytesMessage bodies render too**: UTF-8-decodable previews show as text, anything else as a hex dump (offset / hex / ASCII) with total length and the 255-byte preview cap labeled |
 | Operations | send text (Jolokia) or **BytesMessage** (STOMP, UTF-8 or Base64 body) with custom properties, **send history with one-click resend**, **bulk delete** (checkbox multi-select + gated Delete button, one confirmation for the whole selection), move (DLQ recovery), purge, single-message delete, create/delete destination |
 | Safety | every destructive action shows a confirmation dialog with the impact (message count / destination) |
 
@@ -51,9 +51,12 @@ tracked in `.pi/skills/activemq-web-console/` (function matrix + protocol append
   `stomp://0.0.0.0:61613`, configurable as `stomp_port`/`stomp_ssl` in the
   connection's advanced settings). If it is unreachable the send **fails with an
   explicit error** — it never silently degrades to a text message.
-- Known limitation: JMX `browse()` reports a BytesMessage with an empty body
-  (`Text` is null), so the detail drawer shows no payload for it; consumers
-  still receive the full bytes.
+- **BytesMessage browse content**: JMX `browse()` reports no `Text` for a
+  BytesMessage — only `BodyLength` + `BodyPreview` (first **255 bytes**,
+  broker-imposed). The drawer decodes the preview as UTF-8 when it is clean
+  text, otherwise renders an xxd-style hex dump; the copy button switches
+  between text and base64. The full payload is still not available via JMX;
+  consumers receive the complete bytes.
 - **Send history**: recorded after **every** send (success *and* failure — a
   failed send keeps the payload so it can be fixed and retried without
   retyping), through the host `storage` KV (`plugin-data/<id>` — the sandbox

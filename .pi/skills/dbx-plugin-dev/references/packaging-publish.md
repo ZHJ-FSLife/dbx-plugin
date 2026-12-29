@@ -251,7 +251,14 @@ npm install -g @dbx-app/plugin-cli@0.1.11   # 版本与 workflow 的 plugin-cli-
 #    硬编码 Version 的插件每次 bump manifest 都会全平台被拒载（v0.1.1 事故，
 #    宿主报错 "Plugin backend identity ... does not match manifest ..."）。
 #    本插件 backend/version.go 启动时读包内 manifest.json，单测守护：
+#    ⚠️ bump manifest.version 时必须同步改 version.go 的 fallbackVersion
+#    常量（0.1.5 实测：只 bump manifest 会让 TestFallbackMatchesRepoManifest
+#    直接红，方向正确——但要在 push 前跑一次，别等发版才撞上）：
     cd dbx-plugin-activemq/backend && go test ./...
+# 0b. 跳版发新候选时，先关掉被取代的旧候选 PR（0.1.5 实测：0.1.4 的 #789
+#     审核中但作者决定跳版 → close + 说明 superseded by <新 tag>，否则商店里
+#     挂着两个 open 候选，维护者不知提哪个）：
+    gh pr close <旧候选PR> --repo t8y2/dbx-store --comment "Superseded by <tag>."
 
 # 1. 确认改动已提交并推送（Release 从默认分支的 workflow 构建）
 git push origin main
