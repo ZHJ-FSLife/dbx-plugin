@@ -471,7 +471,36 @@ func normalizeMessage(row map[string]any) map[string]any {
 		"type":          row["JMSType"],
 		"groupId":       row["JMSXGroupID"],
 		"body":          row["Text"],
+		"bodyLength":    row["BodyLength"],
+		"bodyPreview":   bodyPreviewBase64(row),
 		"properties":    properties,
+	}
+}
+
+// bodyPreviewBase64 extracts the broker's BodyPreview for a BytesMessage.
+// OpenTypeSupport only fills BodyPreview (first 255 bytes) for bytes
+// messages — Text is absent there, which is why normalizeMessage needs this
+// fallback field. Jolokia renders the Java Byte[] as a JSON number array
+// (signed, -128..127); some configs hand back base64 instead, so both are
+// accepted. Absent for text/map/stream messages → "".
+func bodyPreviewBase64(row map[string]any) string {
+	switch v := row["BodyPreview"].(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case []any:
+		raw := make([]byte, 0, len(v))
+		for _, item := range v {
+			n, ok := item.(float64)
+			if !ok {
+				return "" // mixed/garbled array: fail closed, don't misrender
+			}
+			raw = append(raw, byte(int(n)&0xff))
+		}
+		return base64.StdEncoding.EncodeToString(raw)
+	default:
+		return ""
 	}
 }
 
