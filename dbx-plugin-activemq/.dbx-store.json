@@ -3,7 +3,7 @@
   "description": "Browse, send, move and purge ActiveMQ Classic queues and topics from DBX.",
   "icon": "dbx-plugin-activemq/assets/plugin.svg",
   "license": "Apache-2.0",
-  "releaseNotes": "New send history: every send is recorded (ok/failed) per connection and destination, the send dialog shows a history sidebar with one-click refill and resend, and a global history window lets you resend across destinations. Added bulk delete for queues/topics (checkbox multi-select + a gated Delete button with one confirmation and per-destination error reporting). Message list now shows the newest messages first. Fixed the message-panel sticky header being painted over by row content, and selecting the blank template now restores the default body {}.",
+  "releaseNotes": "Browse now shows BytesMessage content: the message drawer detects UTF-8 text previews and renders them as text, and falls back to a hex dump (offset / hex / ASCII) for binary payloads, with total byte length and the 255-byte preview limit labeled. The copy button switches between copying the text and copying base64.",
   "localizations": {
     "zh-CN": {
       "name": "ActiveMQ 控制台",

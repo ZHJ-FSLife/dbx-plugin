@@ -12,7 +12,7 @@ import (
 // always resolves the on-disk manifest, so this is a last resort — keep it in
 // sync with manifest.json only for that case. The repo test
 // TestFallbackMatchesRepoManifest keeps this in sync with manifest.json.
-const fallbackVersion = "0.1.4"
+const fallbackVersion = "0.1.5"
 
 // resolveVersion reports the plugin version the host expects for this binary.
 //
