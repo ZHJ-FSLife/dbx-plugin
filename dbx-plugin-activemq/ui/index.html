@@ -317,6 +317,9 @@
           msgType: "Message type", typeText: "Text — TextMessage", typeBytes: "Bytes — BytesMessage",
           encoding: "Body encoding", encUtf8: "UTF-8 text", encBase64: "Base64 (decoded)",
           bodyBytes: "Body (bytes)",
+          byteTotal: "{n} bytes total",
+          byteMeta: "{n} bytes total · showing first {m}",
+          copyBase64: "Copy base64",
           history: "Send history", blankTemplate: "Default",
           historyEmpty: "No history yet", resend: "Resend", refill: "Refill",
           closePanel: "Close",
@@ -360,6 +363,9 @@
           msgType: "消息类型", typeText: "文本 — TextMessage", typeBytes: "字节 — BytesMessage",
           encoding: "内容编码", encUtf8: "UTF-8 文本", encBase64: "Base64 解码",
           bodyBytes: "消息内容（字节）",
+          byteTotal: "共 {n} 字节",
+          byteMeta: "共 {n} 字节 · 显示前 {m} 字节",
+          copyBase64: "复制 base64",
           history: "发送历史", blankTemplate: "默认",
           historyEmpty: "暂无历史", resend: "重发", refill: "回填",
           closePanel: "关闭",
@@ -1302,6 +1308,58 @@
         if (typeof body !== "string") return JSON.stringify(body ?? "", null, 2);
         try { return JSON.stringify(JSON.parse(body), null, 2); } catch { return body; }
       }
+      function decodeBase64(b64) {
+        if (typeof b64 !== "string" || !b64) return null;
+        try {
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return bytes;
+        } catch { return null; }
+      }
+      // A BytesMessage preview is arbitrary binary (a file, protobuf, …):
+      // treat it as text only when it decodes as UTF-8 with no control chars
+      // beyond tab/newline/CR — a PNG header must not render as mojibake.
+      function previewAsText(bytes) {
+        let text;
+        try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+        catch { return null; }
+        return /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text) ? null : text;
+      }
+      function hexDump(bytes) {
+        const rows = [];
+        for (let off = 0; off < bytes.length; off += 16) {
+          const chunk = bytes.subarray(off, off + 16);
+          const hex = Array.from(chunk, (b) => b.toString(16).padStart(2, "0")).join(" ").padEnd(47, " ");
+          const ascii = Array.from(chunk, (b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : ".")).join("");
+          rows.push(`${off.toString(16).padStart(8, "0")}  ${hex}  |${ascii}|`);
+        }
+        return rows.join("\n");
+      }
+      // Body block: text messages render as before; a BytesMessage has no
+      // Text field — only BodyPreview (first 255 bytes) + BodyLength.
+      function bodyView(message) {
+        if (typeof message.body === "string") {
+          return { html: `<strong>${esc(t.body)}</strong><pre id="body">${esc(prettyBody(message.body))}</pre>`,
+                   copy: message.body, label: t.copyBody };
+        }
+        const bytes = decodeBase64(message.bodyPreview);
+        if (!bytes) {
+          return { html: `<strong>${esc(t.body)}</strong><pre id="body">–</pre>`, copy: "", label: t.copyBody };
+        }
+        const total = message.bodyLength == null ? NaN : Number(message.bodyLength);
+        const meta = Number.isFinite(total)
+          ? (total > bytes.length
+              ? t.byteMeta.replace("{n}", total.toLocaleString()).replace("{m}", bytes.length.toLocaleString())
+              : t.byteTotal.replace("{n}", total.toLocaleString()))
+          : "";
+        const text = previewAsText(bytes);
+        return {
+          html: `<strong>${esc(t.bodyBytes)}</strong>${meta ? ` <span class="muted">(${esc(meta)})</span>` : ""}<pre id="body">${text !== null ? esc(text) : esc(hexDump(bytes))}</pre>`,
+          copy: text !== null ? text : message.bodyPreview,
+          label: text !== null ? t.copyBody : t.copyBase64,
+        };
+      }
       function messageDrawer(message) {
         const mask = document.createElement("div");
         mask.className = "drawer-mask";
@@ -1319,14 +1377,15 @@
           ["JMSXGroupID", message.groupId],
         ].filter(([, v]) => v !== null && v !== undefined && v !== "");
         const props = Object.entries(message.properties || {});
+        const view = bodyView(message);
         mask.innerHTML = `
           <div class="drawer" role="dialog" aria-modal="true">
             <div class="toolbar">
               <h2>${esc(t.browse)}</h2><div class="grow"></div>
-              <button class="btn" id="copy-body">${esc(t.copyBody)}</button>
+              <button class="btn" id="copy-body">${esc(view.label)}</button>
               <button class="btn" id="close">${esc(t.cancel)}</button>
             </div>
-            <div><strong>${esc(t.body)}</strong><pre id="body">${esc(prettyBody(message.body))}</pre></div>
+            <div>${view.html}</div>
             <details open><summary>${esc(t.headers)} (${headers.length})</summary>
               <dl class="kv">${headers.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></details>
             <details open><summary>${esc(t.props)} (${props.length})</summary>
@@ -1340,7 +1399,7 @@
         mask.addEventListener("click", (e) => { if (e.target === mask) close(); });
         $("#copy-body", mask).onclick = async () => {
           try {
-            await window.dbxPlugin.copy(typeof message.body === "string" ? message.body : JSON.stringify(message.body));
+            await window.dbxPlugin.copy(view.copy);
             toast(t.copied);
           } catch (error) { showError(error); }
         };
