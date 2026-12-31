@@ -26,7 +26,6 @@ dbx-plugin/
 │   ├── ui/index.html             # curl 解析/实时曲线/结果与历史弹窗/双语帮助
 │   ├── scripts/package-linux.py  # linux 跨平台打包（CLI 拒绝 cross-target，同 activemq）
 │   ├── .pi/skills/api-load-test/ # 插件 skill：需求基线、引擎契约、审查护栏
-│   ├── PR-DISCLOSURE.md          # 商店 PR 8 段披露预写（发版后填空即用）
 │   └── README.md                 # 使用/开发/发布说明
 └── .pi/skills/dbx-plugin-dev/    # 开发与发布 skill（workflow 规则、runbook、环境坑）
 ```

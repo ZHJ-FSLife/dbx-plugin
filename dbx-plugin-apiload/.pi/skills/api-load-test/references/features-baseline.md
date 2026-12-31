@@ -29,7 +29,7 @@
 | # | 功能 | Postman 行为（证据） | DBX 插件映射 | 优先级 |
 |---|------|---------------------|--------------|--------|
 | C1 | 本地执行 | 负载来自运行 Postman 的机器（[配置文档](https://learning.postman.com/docs/tests-and-scripts/performance-testing/performance-test-configuration)） | Go sidecar 本地执行 | P0 |
-| C2 | 云执行 | Postman 云基础设施，宣传百万 VU（[产品页](https://www.postman.com/product/performance-testing/)）；旧引擎标准版 ~500 VU（[官方公告 #13946](https://github.com/postmanlabs/postman-app-support/issues/13946)） | **不做**；容量⚠️估算 1–3 万 RPS 见引擎附录 | 不做 |
+| C2 | 云执行 | Postman 云基础设施，宣传百万 VU（[产品页](https://www.postman.com/product/performance-testing/)）；旧引擎标准版 ~500 VU（[官方公告 #13946](https://github.com/postmanlabs/postman-app-support/issues/13946)） | **不做**；容量实测 88,384 RPS（回环）见引擎 §8 | 不做 |
 | C3 | 中途停止/调整 | Summary 实时可见，可随时停（[指标文档](https://learning.postman.com/docs/tests-and-scripts/performance-testing/performance-test-metrics)） | `apiload/stop`，曲线不留残影 | P0 |
 | C4 | 分布式执行 | 无（云即托管） | **不做** | 不做 |
 
@@ -83,10 +83,3 @@
 | M005 | `-u` 密码进 storage/日志 | 泄密（审查项） | 仅内存 |
 | M006 | 宣传 ⚠️ 估算 RPS 数字 | 实测打脸 | M1 实测升档后引用 |
 | M007 | 图表引 CDN | 沙箱 CSP 拒载（skill 硬规则 5） | 手写 canvas 或本地打包，绝不引 CDN |
-
-## 版本历史
-
-- v0.1.0（2026-12）：初版。7 板块矩阵（A~G）基于 Postman 官方文档/博客 + 行业输出惯例建立；
-  5 层结果设计与审查护栏（G1-G6）固化；M001-M007 台账开张；⚠️ 项：容量估算、`host.workbench` 必要性。
-- v0.1.1（2026-12-12）：E6 升级——历史存完整 summary、点行回看详情（原纯摘要方案取消，
-  用户验收反馈）；容量 ⚠️ 升档为实测 88,384 RPS；D1/M007 图表改手写 canvas。

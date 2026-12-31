@@ -358,7 +358,7 @@ gh api repos/t8y2/dbx-store/contents/.github/PULL_REQUEST_TEMPLATE.md \
 | 后续更新 | `Add <plugin-id>@<version> candidate (<N> platforms)` |
 | 带卖点的更新 | `Add <Name> <version> (<一句话亮点>)`，如 `Add io.dbx.remotex 0.1.7 (single-pass upload progress, …)` |
 
-**正文 8 段写法**（模板固定段，一段不能少；优秀范例：dbx-store PR #677、#684、#682）：
+**正文 8 段写法**（模板固定段，一段不能少；优秀范例：dbx-store PR #677、#684、#682；本仓已过审的手提 PR——#719 apiload、#780 activemq——可对照原文）：
 
 | 模板段 | 写什么 |
 |--------|--------|

@@ -34,7 +34,7 @@ when_to_use: |
 | 对标 Postman Performance 的收敛子集，不是 k6/JMeter | 复杂度天花板已定：VU 模型 + 4 曲线 + 门禁，专业档功能全部出局 |
 | 压测流量 100% 走 Go sidecar | native 进程无 CORS/同源/CSP 约束——这是"贴 curl 就能压"成立的前提；UI 直连必死三连（CORS 预检/opaque origin/connect-src） |
 | 指标 1Hz 聚合经 `host.events` 推 UI | 逐请求事件会打爆渲染；事件 API = `window.dbxPlugin.onEvent`（后端 `Emitter.Event` → 因 `host.events` 权限转发），组件销毁须退订 |
-| 单机容量 ⚠️估算 1–3 万 RPS | **未实测，禁止当已知数字对外用**（M1 验收实测升档）；Postman 旧引擎才 ~500 VU，大众标准不高 |
+| 单机容量 实测 88,384 RPS（回环） | engine-design §8 `TestCapacitySmoke` 实测（266k 请求、0 错误）；**回环值，对外引用须注明回环条件**，真实目标受网络/被测端限制；Postman 旧引擎才 ~500 VU，大众标准不高 |
 | 商店无品类门槛，但按 #680 同款安全面严审 | 护栏（量化二次确认/零默认目标/如实披露）是可修复检查项，缺了才构成拒绝风险 |
 
 ## 已定决策（评审时不重开）
@@ -59,11 +59,11 @@ when_to_use: |
 ### 第 2 步：证据核对（反幻觉关卡）
 - 标 ⚠️ 的条目（容量估算、host_api 版本下限、`host.workbench` 是否必需）→ 实测或查 manifest.md 升档；
 - Postman 行为引用必须带官方文档 URL，禁止凭印象写"Postman 有 X"；
-- 实测/查证结果回写矩阵（升档不删行）+ 记入版本历史。
+- 实测/查证结果回写矩阵（升档不删行）。
 
 ### 第 3 步：DBX 插件映射
 逐功能套三层结构（对照 dbx-plugin-dev skill）：
-- 场景编辑/结果展示/实时图 → Svelte `workbench`（前端只解析字符串和画图）
+- 场景编辑/结果展示/实时图 → workbench（原生 JS 单文件 `ui/index.html`，前端只解析字符串和画图）
 - VU 调度/HTTP 流量/直方图 → Go Sidecar（stdout 只走 JSONL 协议，日志进 stderr）
 - 指标流 → `host.events`（1Hz）；历史 → `host.storage`（摘要 JSON，20 条裁剪）
 - 密码（`-u`）仅内存，**不落 storage/事件/日志**
@@ -86,7 +86,7 @@ when_to_use: |
 ## 停止条件
 
 - 功能矩阵 100% 行有归属 → 盘点任务完成
-- ⚠️ 容量估算未实测 → 不得在 README/PR/商店描述里写任何具体 RPS 数字
+- 引用具体 RPS 数字 → 必须注明是回环实测（engine-design §8），不得当任意环境通用容量宣传
 - 用户要求把 MCP/RPS 模型/分布式提前进 v1 → 超出本 skill 已定决策，先声明再改需求
 
 ## 常见错误（高危，完整台账见 references/features-baseline.md 末尾）
@@ -96,7 +96,7 @@ when_to_use: |
 3. **NEVER** 无量化确认就启动压测、或放默认/硬编码目标 → 后果：商店审查打回（#680 同款标准）；改为：确认弹窗三要素 + 零默认
 4. **NEVER** 把范围蔓延进 v1（RPS 模型/分布式/HAR/MCP/脚本断言） → 后果：工期与审查面双爆；改为：记入"明确不做"，P2 再议
 5. **NEVER** 把 `-u` 密码写进 storage/事件/日志/sidecar stdout → 后果：泄密（审查项）；改为：仅内存，用后即弃
-6. **NEVER** 把 ⚠️ 容量估算当实测数字宣传 → 后果：实测打脸；改为：M1 实测升档后再引用
+6. **NEVER** 把回环实测 88,384 RPS 当任意环境通用数字宣传 → 后果：真实环境对不上打脸；改为：引用时注明回环条件
 
 ## 自我验证清单（交付前）
 
@@ -111,17 +111,4 @@ when_to_use: |
 
 - **成功标准**：功能矩阵无空列；P0 全实现且实测通过；审查一次过（护栏清单全绿）
 - **反馈模板**：跑完 3 秒内能否知道"行不行、哪里不行"？矩阵是否遗漏 Postman 有而我们没记录的功能？
-- **自进化**：Postman 出新功能/我们实测出新事实 → append 到功能矩阵（升档不删行）+ 记入版本历史
-
-## 版本历史
-
-- v0.1.0（2026-12）：初版。以 Postman Performance 官方文档为需求基线建立 7 板块功能矩阵；
-  固化用户已定决策（纯 workbench/VU 模型/无 MCP/本地执行）、5 层结果设计、审查护栏清单
-  与 6 条 NEVER 台账；容量 1–3 万 RPS 标 ⚠️ 待 M1 实测。
-- v0.1.1（2026-12-12）：M1 实现后契约修正——事件 API 实为 `onEvent`（`onHostEvent` 是宿主
-  观测总线，混淆）；图表改手写 canvas（零依赖，弃 uPlot 决策）；profileParams 移除 peakVU
-  （vu 即峰值）。
-- v0.1.2（2026-12-12）：M2-M4 交付与验收反馈迭代——语言改 env 驱动实时切换、深色主题
-  token 兜底链、历史详情回看（完整 summary 存储）、结果/历史/帮助弹窗化（flex 固定头）、
-  sticky→真固定修正、帮助双语说明书；发布侧补齐 release-apiload.yml（apiload-v 前缀）、
-  PR-DISCLOSURE.md 八段预写、README/icon；`host.workbench` ⚠️ 实测关闭。
+- **自进化**：Postman 出新功能/我们实测出新事实 → append 到功能矩阵（升档不删行）

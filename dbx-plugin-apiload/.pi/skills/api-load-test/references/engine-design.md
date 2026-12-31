@@ -151,15 +151,3 @@ UI 收到后渲染结果页并写 storage。
   避免 v0.1.1 拒载事故重演（dbx-plugin-dev skill「发版前必查」）
 - `host.workbench` 权限：**已实测不需要**——manifest 仅 `host.events`+`host.storage`，
   工作台在 DBX 客户端与开发宿主均正常渲染（2026-12-12 用户验收），与 Activemq 先例一致，⚠️ 关闭
-
-## 版本历史
-
-- v0.1.0（2026-12）：初版。架构分层红线、RPC/事件契约草案、4 曲线定义、直方图分桶与
-  HTTP 调优惯例、curl 解析支持矩阵、storage schema、⚠️容量估算（待 M1 实测）。
-- v0.1.1（2026-12-12）：M1 实现后修正——事件 API 改 `onEvent`（原 onHostEvent 为宿主观测
-  总线，误用）；profileParams 移除 peakVU（vu 即峰值）；spike/peak 默认分段定稿；
-  容量升档：回环实测 88,384 RPS（TestCapacitySmoke）。
-- v0.1.2（2026-12-12）：历史存储改存完整 summary（点行回看详情），原纯摘要方案取消；
-  trimSummary + 180KB 体积预算按量裁剪；基线回看排除自身。
-- v0.1.3（2026-12-12）：M4 收尾——`host.workbench` ⚠️ 升档为实测不需要；
-  发布 workflow（`apiload-v` 前缀）、PR 披露预写（PR-DISCLOSURE.md）、README/icon 定稿。

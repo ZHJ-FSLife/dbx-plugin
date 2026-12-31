@@ -156,15 +156,8 @@
 - M005 | 2026-12-08 | 凭记忆写 MBean 方法签名（如 removeJob/closeConnection） | MethodNotFound 运行时炸 | 查 Javadoc/实测 Jolokia `list` 后写 | G4/I4 实现 | JSV Javadoc 未见 remove 签名
 - M006 | 2026-12-08 | 用 STOMP 做"只读浏览消息" | STOMP 无 browse，只能消费，误删消息 | browse 一律走 Jolokia/REST | C1 实现 | "Alternatives to JMS Queue Browser for STOMP" 讨论
 - M007 | 2026-12-08 | 把 Artemis 控制台功能混进本矩阵 | 需求错位 | 范围仅 Classic 5.x/6.x | 范围声明 | SKILL.md 边界
-- M008 | 2026-12-08 | 实测发现新功能却不回写矩阵 | 基线腐化 | append 新行+升档，记版本历史 | 验收后 | 本 skill 自进化机制
+- M008 | 2026-12-08 | 实测发现新功能却不回写矩阵 | 基线腐化 | append 新行+升档 | 验收后 | 本 skill 自进化机制
 - M009 | 2026-12-08 | 假设 REST MessageServlet 默认可用（矩阵 C5/C7 原通道） | 5.19.9 默认 web.xml 已注释禁用，功能上线即 404 | 发送改走 Jolokia；消费降级为 browse+removeMessage 并标注非原子 | 协议设计 | 实测 R3
 - M010 | 2026-12-08 | 拼 MBean objectName 时凭记忆排序 | 批量 read 的 key 对不上，统计列全空 | 按 Jolokia 规范字母序拼接并用返回 key 校验 | destinations 实现 | 实测 R9
 - M011 | 2026-12-08 | 漏掉 Origin/Referer 头直连 Jolokia | 403 `Origin null is not allowed`，看似鉴权失败误导排查 | sidecar 固定带 Origin+Referer，文档写明 | jolokia client | 实测 R1
 - M012 | 2026-12-08 | 一次性读齐所有 Broker 属性 | 5.x 无 `TotalQueuesCount` → 整个 overview 404 | 核心属性 + 版本差异属性分两次 best-effort 读 | overview 实现 | 实测 R6
-
-## 版本历史
-
-- v0.1.0（2026-12-08）：初版，10 板块 ~60 项；证据来源交叉核对，⚠️ 行待本地 broker 实测升档。
-- v0.2.0（2026-12-08）：在 5.19.9 默认配置 + 6.2.0 上实测升档（R1-R10 回写 protocols-api.md）；
-  C1-C5/C8-C10/C12、B1-B6、A1-A4/A7、D1-D3/D5、F1、J1/J3/J4 升档并标注实现状态；
-  REST 通道证伪（M009）；新增 M009-M012；附录 2 改为实现盘点。

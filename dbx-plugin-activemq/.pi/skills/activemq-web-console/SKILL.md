@@ -43,13 +43,13 @@ when_to_use: |
 
 ### 第 2 步：证据核对（反幻觉关卡）
 - 标 ⚠️待验证 的功能 → 起一个本地 ActiveMQ（docker 或二进制），开 web console，逐项实测确认或证伪；
-- 实测结果回写功能矩阵（改证据档位 + 记入版本历史），**不删行、只升档**；
+- 实测结果回写功能矩阵（改证据档位），**不删行、只升档**；
 - 找不到证据又没法实测的 → 保持 ⚠️，实现时走"检测到才暴露"的降级路径。
 
 ### 第 3 步：DBX 插件映射
 逐功能套三层结构（对照 dbx-plugin-dev skill）：
 - 连接与表单 → `connection-provider`（fields/capabilities/actions）
-- 展示与操作 UI → Svelte `workbench`（队列树、消息浏览、发送表单…）
+- 展示与操作 UI → workbench（原生 JS 单文件 `ui/index.html`：队列树、消息浏览、发送表单…）
 - HTTP/JMX/STOMP 协议 → Go Sidecar（stdout 只走协议，日志进 stderr）
 - 小状态 → `host.storage`；密码 → `binding:"secret"` 进 Secret Store
 
@@ -95,12 +95,4 @@ when_to_use: |
 
 - **成功标准**：功能矩阵无空列；P0 全实现且实测通过；用户验收"控制台有的插件都有/都解释了为什么没有"
 - **反馈模板**：本次盘点/实现是否可用？缺了控制台哪个功能？证据档位是否可信？
-- **自进化**：每次实测发现新功能或证伪旧条目 → append 到功能矩阵（升档不删行）+ 记入下方版本历史
-
-## 版本历史
-
-- v0.1.0（2026-12）：初版。基于官方 REST/JMX/advisory/web-console 文档 + Javadoc + 第三方实测清单
-  建立 10 板块功能矩阵（约 60 项）与协议通道选型表；⚠️ 待验证项待本地实测升档。
-- v0.2.0（2026-12-08）：在 ActiveMQ 5.19.9 默认配置 + 6.2.0 上完成实测：Jolokia 端点/Origin 头必填/
-  签名全称/分版本属性/默认 access deny 清单等 R1-R10 结论回写 protocols-api.md；REST 通道证伪（M009）；
-  P0 全量实现并实测通过（backend/ + ui/）；矩阵逐行标注“已实现/明确不做/⚠️未实现”，无空列。
+- **自进化**：每次实测发现新功能或证伪旧条目 → append 到功能矩阵（升档不删行）
