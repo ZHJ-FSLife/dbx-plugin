@@ -20,7 +20,6 @@ when_to_use: |
 > 行业工具输出惯例（hey/vegeta/k6）、dbx-store PR #680 实际审查标准。
 > 功能矩阵与证据分级见 [references/features-baseline.md](references/features-baseline.md)；
 > 引擎/RPC/事件契约见 [references/engine-design.md](references/engine-design.md)。
-> 总体范围与里程碑见 [../../DEVELOPMENT-PLAN.md](../../DEVELOPMENT-PLAN.md)。
 
 ## 角色设定
 
